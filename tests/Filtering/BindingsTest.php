@@ -103,8 +103,11 @@ class BindingsTest extends TestCase
     #[TestWith(['email->"%27))%23injectedSQL'])]
     public function testInvalidColumnNamesAreRejected(string $column): void
     {
-        $this->expectException(HttpException::class);
-
-        HttpFilter::sanitize($column);
+        try {
+            HttpFilter::sanitize($column);
+            $this->fail('Expected an invalid column name to be rejected.');
+        } catch (HttpException $exception) {
+            $this->assertSame(400, $exception->getStatusCode());
+        }
     }
 }

@@ -60,14 +60,14 @@ abstract class ColumnFilter extends QueryFilter
         $value = $this->getHttpValue();
         abort_unless(is_array($value), 400, 'Expected a range.');
 
-        $bounds = collect([
+        $bounds = [
             '>=' => $value[$from] ?? null,
             '<=' => $value[$to] ?? null,
-        ]);
+        ];
 
-        abort_if($bounds->contains(fn ($bound) => is_array($bound)), 400, 'Expected one value per bound.');
+        abort_if(array_filter($bounds, is_array(...)) !== [], 400, 'Expected one value per bound.');
 
-        return $bounds->filter(filled(...))->all();
+        return array_filter($bounds, filled(...));
     }
 
     protected static function dateValue(mixed $value): string|DateTimeInterface

@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace Orchid\Filters\Tests\Scopes;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Orchestra\Testbench\TestCase;
 use Orchid\Filters\HttpFilter;
+use Orchid\Filters\QueryFilter;
 use Orchid\Filters\Tests\Fixtures\FilteredPost;
 use Orchid\Filters\Tests\Fixtures\FilteredUser;
 use Orchid\Filters\Types\Where;
@@ -48,6 +50,17 @@ class LocalOptionsTest extends TestCase
         );
 
         $this->assertSame(['Orchid'], $query->getBindings());
+    }
+
+    public function testSortingContinuesOnTheBuilderReturnedByAFilter(): void
+    {
+        request()->replace(['sort' => '-title']);
+
+        $filters = ['published_at' => PublishedPosts::class];
+        $sql = 'select * from "posts" where "published_at" is not null order by "title" desc';
+
+        $this->assertSame($sql, FilteredPost::filter(filterableBy: $filters)->toSql());
+        $this->assertSame($sql, FilteredPost::filterOnly(filterableBy: $filters, sortableBy: ['title'])->toSql());
     }
 
     public function testFilterOnlyDoesNotInheritOmittedLists(): void
@@ -104,5 +117,13 @@ class LocalOptionsTest extends TestCase
 
         $this->assertSame('select * from "posts"', $query->toSql());
         $this->assertSame([], $query->getBindings());
+    }
+}
+
+class PublishedPosts extends QueryFilter
+{
+    public function run(Builder $builder): Builder
+    {
+        return $builder->clone()->whereNotNull('published_at');
     }
 }

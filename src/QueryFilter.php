@@ -58,7 +58,6 @@ abstract class QueryFilter
             || $this->request->hasAny($parameters)
             || $this->request->collect()
                 ->dot()
-                ->keys()
-                ->contains(fn (string $name) => Str::of($name)->is($parameters));
+                ->contains(fn (mixed $value, string $name) => Str::is($parameters, $name));
     }
 }

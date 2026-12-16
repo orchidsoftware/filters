@@ -66,9 +66,12 @@ class ColumnFilterTest extends TestCase
         $this->assertSame(['draft', 'published'], $query->getBindings());
     }
 
-    public function testBetweenPreservesTheOrderOfTheBounds(): void
+    /** @param array<array-key, int> $bounds */
+    #[TestWith([[2, 10]])]
+    #[TestWith([['from' => 2, 'to' => 10]])]
+    public function testBetweenPreservesTheOrderOfTheBounds(array $bounds): void
     {
-        request()->replace(['filter' => ['views' => [2, 10]]]);
+        request()->replace(['filter' => ['views' => $bounds]]);
 
         $query = FilteredPost::filter();
 
