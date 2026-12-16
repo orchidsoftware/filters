@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Orchid\Filters\Tests\Filtering;
 
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Orchestra\Testbench\TestCase;
 use Orchid\Filters\HttpFilter;
@@ -36,33 +35,6 @@ class HttpFilterTest extends TestCase
         $filter = (new HttpFilter(new Request(['sort' => '-name'])))->withOptions(sortableBy: ['name']);
 
         $this->assertSame('select * from "roles" order by "name" desc', $filter->build(Role::query())->toSql());
-    }
-
-    public function testCustomFiltersCanExtendBothQuerySteps(): void
-    {
-        $filter = new class extends HttpFilter
-        {
-            protected function addFiltersToQuery(Builder $builder): HttpFilter
-            {
-                return parent::addFiltersToQuery($builder->whereNotNull('published_at'));
-            }
-
-            protected function addSortsToQuery(Builder $builder): HttpFilter
-            {
-                parent::addSortsToQuery($builder);
-                $builder->orderBy('id');
-
-                return $this;
-            }
-        };
-
-        request()->replace(['filter' => ['author_id' => 42], 'sort' => '-title']);
-        $query = FilteredPost::filter(httpFilter: $filter);
-
-        $this->assertSame(
-            'select * from "posts" where "published_at" is not null and "author_id" = ? order by "title" desc, "id" asc',
-            $query->toSql(),
-        );
     }
 
     public function testInjectedRequestSuppliesBothFiltersAndSorts(): void

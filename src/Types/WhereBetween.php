@@ -17,7 +17,9 @@ class WhereBetween extends ColumnFilter
         $values = $this->getHttpValue();
 
         abort_unless(
-            is_iterable($values) && (! is_array($values) || count($values) === 2),
+            is_array($values)
+                && count($values) === 2
+                && collect($values)->every(fn ($value) => is_scalar($value)),
             400,
             'Expected two bounds.'
         );

@@ -16,7 +16,9 @@ class WhereIn extends ColumnFilter
     public function run(Builder $builder): Builder
     {
         $value = $this->getHttpValue();
-        $values = is_string($value) ? explode(',', $value) : Collection::wrap($value);
+        $values = Collection::wrap(is_string($value) ? explode(',', $value) : $value);
+
+        abort_if($values->contains(fn ($item) => is_array($item)), 400, 'Expected a flat list.');
 
         return $this->applyToColumn(
             $builder,

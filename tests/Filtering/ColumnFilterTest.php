@@ -54,11 +54,18 @@ class ColumnFilterTest extends TestCase
         $this->assertSame([2, 10], $query->getBindings());
     }
 
+    #[TestWith(['author_id', [1, 2]])]
+    #[TestWith(['status', [['draft']]])]
+    #[TestWith(['score', ['min' => [10]]])]
+    #[TestWith(['score', ['max' => []]])]
+    #[TestWith(['score', '10'])]
+    #[TestWith(['views', [[2], 10]])]
     #[TestWith(['views', '2'])]
     #[TestWith(['views', [2]])]
     #[TestWith(['views', [2, 5, 10]])]
     #[TestWith(['title', ['unexpected']])]
     #[TestWith(['summary', ['unexpected']])]
+    #[TestWith(['created_at', ['2026-01-15']])]
     #[TestWith(['published_at', ['start' => ['unexpected']]])]
     public function testInvalidFilterValuesAreRejected(string $column, mixed $value): void
     {

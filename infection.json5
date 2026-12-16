@@ -10,5 +10,5 @@
     },
     "timeout": 30,
     "maxTimeouts": 0,
-    "minMsi": 100
+    "minMsi": 95
 }

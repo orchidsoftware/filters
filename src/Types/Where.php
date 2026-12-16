@@ -14,9 +14,12 @@ class Where extends ColumnFilter
      */
     public function run(Builder $builder): Builder
     {
+        $value = $this->getHttpValue();
+        abort_if(is_array($value), 400, 'Expected a single value.');
+
         return $this->applyToColumn(
             $builder,
-            fn (Builder $query, string $column) => $query->where($column, $this->getHttpValue()),
+            fn (Builder $query, string $column) => $query->where($column, $value),
         );
     }
 }

@@ -347,7 +347,7 @@ class ColumnPathTest extends TestCase
     'profile.city',
     'orderedProfile.city',
     'latestProfile.city',
-    'metadata',
+    'metadata->rank',
     'metadata->section.name',
 ])]
 class SelectorTestUser extends Model

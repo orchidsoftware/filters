@@ -13,33 +13,17 @@ use Illuminate\Support\Str;
 
 abstract class ColumnFilter extends QueryFilter
 {
-    /**
-     * Constructor that initializes the filter with the specified column.
-     *
-     * @param string $column The database column that the filter will apply to.
-     */
     public function __construct(protected string $column)
     {
         parent::__construct();
     }
 
-    /**
-     * Returns an array containing the matched filter parameters.
-     *
-     * This is used to map the column to its corresponding filter in the request.
-     *
-     * @return list<string> The array containing the filter parameter name.
-     */
+    /** @return list<string> */
     public function parameters(): array
     {
         return ['filter.'.$this->column];
     }
 
-    /**
-     * Retrieves the value of the filter from the HTTP request.
-     *
-     * @return mixed The value of the filter input from the request, or null if not present.
-     */
     public function getHttpValue(): mixed
     {
         return Arr::get($this->request->array('filter'), $this->column);
@@ -76,10 +60,16 @@ abstract class ColumnFilter extends QueryFilter
     protected function applyRange(Builder $builder, string $from, string $to, string $method): Builder
     {
         $value = $this->getHttpValue();
+        abort_unless(is_array($value), 400, 'Expected a range.');
+
         $bounds = collect([
-            '>=' => data_get($value, $from),
-            '<=' => data_get($value, $to),
-        ])->filter(filled(...));
+            '>=' => $value[$from] ?? null,
+            '<=' => $value[$to] ?? null,
+        ]);
+
+        abort_if($bounds->contains(fn ($bound) => is_array($bound)), 400, 'Expected one value per bound.');
+
+        $bounds = $bounds->filter(filled(...));
 
         // An empty whereHas would exclude models without a related row.
         if ($bounds->isEmpty()) {

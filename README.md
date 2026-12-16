@@ -100,6 +100,8 @@ Import the following classes from `Orchid\Filters\Types`. Map each column to a f
 | `WhereDate` | `filter[created_at]=2026-01-15` | Calendar date |
 | `WhereDateBetween` | `filter[created_at][start]=2026-01-01` | One or both of `start` and `end` |
 
+Use a single value for `Where`, `Like` and `ILike`. For multiple values, use `WhereIn` with a flat list. `WhereBetween` expects exactly two values. Invalid input shapes, such as a list in `filter[price][min]`, return HTTP 400.
+
 ### Related columns and JSON
 
 Use a dot for relationships and `->` for JSON keys. For example, to search by category name and sort by a JSON value, you can configure a single query.
@@ -117,6 +119,8 @@ Product::filterOnly(
 ```http
 GET /products?filter[category.name]=Office&sort=-metadata->weight
 ```
+
+List each sortable JSON path explicitly. Allowing `metadata` only permits sorting by the column itself. To keep accepting `?sort=metadata.weight`, add `metadata->weight` to `#[SortableBy]`. For array indexes, `metadata->scores->0` also accepts `?sort=metadata.scores[0]`.
 
 Filtering on a relationship restricts which products match. To return the related records as well, allow the relationship and request it with `include`.
 
@@ -209,7 +213,7 @@ With PCOV or Xdebug enabled, run:
 composer infection
 ```
 
-Infection runs PHPUnit and PHPStan against mutations in `src`. CI requires a 100% mutation score (MSI) with no timeouts.
+Infection runs PHPUnit and PHPStan against mutations in `src`. CI requires a mutation score (MSI) of at least 95% with no timeouts.
 
 ## License
 

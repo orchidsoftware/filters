@@ -70,16 +70,13 @@ class BindingsTest extends TestCase
     #[TestWith(['metadata->rank desc'])]
     #[TestWith(['metadata.rank, title'])]
     #[TestWith(['metadata->"rank"'])]
-    public function testInvalidJsonSortPathsAreRejectedBeforeExecution(string $sort): void
+    public function testInvalidJsonSortPathsAreIgnored(string $sort): void
     {
         $request = Request::create('/posts?'.http_build_query(['sort' => $sort]));
 
-        try {
-            FilteredPost::filter(httpFilter: new HttpFilter($request));
-            $this->fail('Expected an invalid JSON path to be rejected.');
-        } catch (HttpException $exception) {
-            $this->assertSame(400, $exception->getStatusCode());
-        }
+        $query = FilteredPost::filter(httpFilter: new HttpFilter($request));
+
+        $this->assertSame('select * from "posts"', $query->toSql());
     }
 
     public function testUnknownColumnsAreIgnored(): void

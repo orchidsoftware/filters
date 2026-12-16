@@ -35,15 +35,8 @@ class HttpFilter
      */
     protected Request $request;
 
-    /**
-     * Filters and sorts allowed by the model.
-     *
-     * @var Collection<string, Collection<array-key, string>>
-     */
-    protected $options;
-
-    /** @var Collection<string, Collection<int|string, string>>|null */
-    private ?Collection $overrides = null;
+    /** @var array<class-string, array<array-key, string>> */
+    private array $overrides = [];
 
     public function __construct(?Request $request = null)
     {
@@ -93,44 +86,30 @@ class HttpFilter
         }
 
         $filter = clone $this;
-        $filter->overrides = collect([
-            'allowedFilters'  => $filterableBy,
-            'allowedSorts'    => $sortableBy,
-            'allowedIncludes' => $includable,
-        ])->whereNotNull()->map(collect(...))->union($this->overrides ?? []);
+        $filter->overrides = Arr::whereNotNull([
+            FilterableBy::class => $filterableBy,
+            SortableBy::class   => $sortableBy,
+            Includable::class   => $includable,
+        ]) + $this->overrides;
 
         return $filter;
     }
 
     /**
-     * Builds the query based on the filters and sorts extracted from the request.
-     *
      * @template TModel of Model
      *
-     * @param Builder<TModel> $builder The builder to add the filters and sorts to.
+     * @param Builder<TModel> $builder
      *
      * @throws BindingResolutionException
      *
-     * @return Builder<TModel> The builder with the filters and sorts added.
+     * @return Builder<TModel>
      */
     public function build(Builder $builder): Builder
     {
-        $model = $builder->getModel();
+        $this->addFiltersToQuery($builder);
+        $this->addSortsToQuery($builder);
 
-        $this->options = collect([
-            'allowedFilters' => $this->allowedValues($model, FilterableBy::class),
-            'allowedSorts'   => $this->allowedValues($model, SortableBy::class),
-        ]);
-
-        if ($this->overrides !== null) {
-            $this->options = $this->options->replace($this->overrides);
-        }
-
-        $this
-            ->addFiltersToQuery($builder)
-            ->addSortsToQuery($builder);
-
-        $includes = $this->includes($model);
+        $includes = $this->includes($builder->getModel());
 
         if ($includes !== []) {
             // Eloquent adds parent paths for nested includes. Keep their existing constraints.
@@ -153,8 +132,7 @@ class HttpFilter
             return [];
         }
 
-        $allowed = $this->overrides?->get('allowedIncludes')
-            ?? $this->allowedValues($model, Includable::class);
+        $allowed = $this->allowedValues($model, Includable::class);
 
         $requested = Str::of($include)->explode(',')
             ->map(static fn (string $path) => trim($path));
@@ -171,6 +149,10 @@ class HttpFilter
      */
     private function allowedValues(Model $model, string $attribute): Collection
     {
+        if (isset($this->overrides[$attribute])) {
+            return collect($this->overrides[$attribute]);
+        }
+
         $class = new ReflectionClass($model);
 
         while ($class !== false) {
@@ -179,9 +161,7 @@ class HttpFilter
             if ($attributes !== []) {
                 $instance = $attributes[0]->newInstance();
 
-                return new Collection(
-                    $instance instanceof Includable ? $instance->relations : $instance->columns
-                );
+                return collect($instance instanceof Includable ? $instance->relations : $instance->columns);
             }
 
             $class = $class->getParentClass();
@@ -190,15 +170,7 @@ class HttpFilter
         return new Collection;
     }
 
-    /**
-     * Sanitizes a column name to ensure that it's valid.
-     *
-     * @param string $column The column name to sanitize.
-     *
-     * @throws HttpException
-     *
-     * @return string The sanitized column name.
-     */
+    /** @throws HttpException */
     public static function sanitize(string $column): string
     {
         abort_unless(Str::isMatch(self::VALID_COLUMN_NAME_REGEX, $column), Response::HTTP_BAD_REQUEST);
@@ -206,21 +178,13 @@ class HttpFilter
         return $column;
     }
 
-    /**
-     * Adds filters to the query.
-     *
-     * @param Builder<covariant Model> $builder The builder to add the filters to.
-     *
-     * @throws BindingResolutionException
-     *
-     * @return HttpFilter This HttpFilter instance.
-     */
-    protected function addFiltersToQuery(Builder $builder)
+    /** @param Builder<covariant Model> $builder */
+    private function addFiltersToQuery(Builder $builder): void
     {
-        $allowedFilters = $this->options['allowedFilters'];
+        $allowedFilters = $this->allowedValues($builder->getModel(), FilterableBy::class);
 
         if ($allowedFilters->isEmpty()) {
-            return $this;
+            return;
         }
 
         $filters = $allowedFilters->map(
@@ -229,47 +193,47 @@ class HttpFilter
 
         // @phpstan-ignore method.notFound (The scope is supplied by Filterable.)
         $builder->filterOnly($filters, $this->request);
-
-        return $this;
     }
 
     /**
-     * Applies the sorts to the Eloquent query builder.
-     *
      * @template TModel of Model
      *
-     * @param Builder<TModel> $builder The Eloquent query builder to apply sorts to.
-     *
-     * @return HttpFilter This HttpFilter instance.
+     * @param Builder<TModel> $builder
      */
-    protected function addSortsToQuery(Builder $builder)
+    private function addSortsToQuery(Builder $builder): void
     {
         $sorts = $this->requestedSorts();
 
-        if ($sorts !== []) {
-            [$customSorts, $columns] = $this->options['allowedSorts']->partition(
-                static fn (string $sort, int|string $key): bool => is_string($key),
-            );
-
-            $columns = $columns->mapWithKeys(
-                static fn (string $property): array => [
-                    $property => ColumnPath::normalizeJsonPath($property),
-                ],
-            );
-
-            foreach ($sorts as $property => $direction) {
-                $property = (string) $property;
-                $customSort = $customSorts->get($property);
-
-                if ($customSort !== null) {
-                    $this->applyCustomSort($builder, $customSort, $property, $direction);
-                } else {
-                    $this->applyColumnSort($builder, $columns, $property, $direction);
-                }
-            }
+        if ($sorts === []) {
+            return;
         }
 
-        return $this;
+        $allowed = $this->allowedValues($builder->getModel(), SortableBy::class);
+
+        if ($allowed->isEmpty()) {
+            return;
+        }
+
+        [$customSorts, $columns] = $allowed->partition(
+            static fn (string $sort, int|string $key): bool => is_string($key),
+        );
+
+        $columns = $columns->mapWithKeys(
+            static fn (string $property): array => [$property => ColumnPath::normalizeJsonPath($property)],
+        );
+
+        foreach ($sorts as $property => $direction) {
+            $property = (string) $property;
+            $customSort = $customSorts->get($property);
+
+            if ($customSort !== null) {
+                $this->applyCustomSort($builder, $customSort, $property, $direction);
+
+                continue;
+            }
+
+            $this->applyColumnSort($builder, $columns, $property, $direction);
+        }
     }
 
     /**
@@ -310,7 +274,7 @@ class HttpFilter
             // Older URLs used dots for JSON paths. Never interpret them as undeclared relations.
             $column = ColumnPath::normalizeJsonPath(str_replace('.', '->', $property));
 
-            if (! $columns->containsStrict($column) && ! $columns->has(Str::before($column, '->'))) {
+            if (! $columns->containsStrict($column)) {
                 return;
             }
 
