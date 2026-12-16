@@ -28,7 +28,7 @@ abstract class QueryFilter
      */
     public function filter(Builder $builder): Builder
     {
-        return $builder->when($this->isApply(), fn (Builder $builder) => $this->run($builder));
+        return $builder->when($this->shouldApply(), fn (Builder $builder) => $this->run($builder));
     }
 
     /**
@@ -50,7 +50,7 @@ abstract class QueryFilter
      */
     abstract public function run(Builder $builder): Builder;
 
-    public function isApply(): bool
+    public function shouldApply(): bool
     {
         $parameters = $this->parameters();
 
@@ -58,7 +58,6 @@ abstract class QueryFilter
             || $this->request->hasAny($parameters)
             || $this->request->collect()
                 ->dot()
-                ->keys()
-                ->contains(fn (string $name) => Str::of($name)->is($parameters));
+                ->contains(fn (mixed $value, string $name) => Str::is($parameters, $name));
     }
 }

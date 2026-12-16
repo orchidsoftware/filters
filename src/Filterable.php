@@ -33,12 +33,13 @@ trait Filterable
         ?array $sortableBy = null,
         ?array $includable = null,
     ): Builder {
-        $httpFilter = ($httpFilter ?? new HttpFilter)->withOptions($filterableBy, $sortableBy, $includable);
-        $httpFilter->build($builder);
+        $http = ($httpFilter ?? new HttpFilter)->withOptions($filterableBy, $sortableBy, $includable);
+
+        $query = $http->build($builder);
 
         return $filters === null
-            ? $builder
-            : $this->filterOnly($builder, $filters, $httpFilter->request());
+            ? $query
+            : $this->filterOnly($query, $filters, $http->request());
     }
 
     /**
@@ -61,9 +62,11 @@ trait Filterable
         array $sortableBy = [],
         array $includable = [],
     ): Builder {
-        if ($filterableBy !== [] || $sortableBy !== [] || $includable !== []) {
-            (new HttpFilter($request))->withOptions($filterableBy, $sortableBy, $includable)->build($query);
-        }
+        $builder = $filterableBy || $sortableBy || $includable
+            ? (new HttpFilter($request))
+                ->withOptions($filterableBy, $sortableBy, $includable)
+                ->build($query)
+            : $query;
 
         foreach ($this->resolveFilters($filters) as $filter) {
             $filter = is_string($filter) ? app()->get($filter) : $filter;
@@ -73,13 +76,13 @@ trait Filterable
             $filter->request = $request ?? $original;
 
             try {
-                $query = $filter->filter($query);
+                $builder = $filter->filter($builder);
             } finally {
                 $filter->request = $original;
             }
         }
 
-        return $query;
+        return $builder;
     }
 
     /**

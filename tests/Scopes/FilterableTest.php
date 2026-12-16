@@ -187,7 +187,7 @@ class FilterableTest extends TestCase
         };
 
         $this->assertSame([], $filter->parameters());
-        $this->assertTrue($filter->isApply());
+        $this->assertTrue($filter->shouldApply());
 
         $query = User::filter([$filter]);
 

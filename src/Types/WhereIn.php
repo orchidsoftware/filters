@@ -6,23 +6,21 @@ namespace Orchid\Filters\Types;
 
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 use Orchid\Filters\ColumnFilter;
 
 class WhereIn extends ColumnFilter
 {
-    /**
-     * Constrain the column to an array or comma-separated list of values.
-     */
-    public function run(Builder $builder): Builder
+    protected function apply(Builder $query, string $column): void
     {
         $value = $this->getHttpValue();
-        $values = Collection::wrap(is_string($value) ? explode(',', $value) : $value);
 
-        abort_if($values->contains(fn ($item) => is_array($item)), 400, 'Expected a flat list.');
+        $values = is_string($value)
+            ? Str::of($value)->explode(',')
+            : Collection::wrap($value);
 
-        return $this->applyToColumn(
-            $builder,
-            fn (Builder $query, string $column) => $query->whereIn($column, $values),
-        );
+        abort_if($values->contains(fn (mixed $item) => is_array($item)), 400, 'Expected a flat list.');
+
+        $query->whereIn($column, $values);
     }
 }

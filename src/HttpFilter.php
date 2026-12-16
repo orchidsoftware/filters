@@ -10,17 +10,15 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
-use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Http\Request;
-use Illuminate\Http\Response;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Reflector;
 use Illuminate\Support\Str;
 use LogicException;
 use Orchid\Filters\Attributes\FilterableBy;
 use Orchid\Filters\Attributes\Includable;
 use Orchid\Filters\Attributes\SortableBy;
-use ReflectionClass;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
 class HttpFilter
@@ -28,7 +26,7 @@ class HttpFilter
     /**
      * A column followed by optional JSON keys and numeric indexes, e.g. metadata->scores[0].
      */
-    private const string VALID_COLUMN_NAME_REGEX = '/\A[a-z_][\w-]*(?:->(?:[\w-]+|\[\d+\])(?:\[\d+\])*)*\z/i';
+    private const string COLUMN_REGEX = '/\A[a-z_][\w-]*(?:->(?:[\w-]+|\[\d+\])(?:\[\d+\])*)*\z/i';
 
     /**
      * The request used by both the table helpers and the Eloquent filters.
@@ -106,19 +104,19 @@ class HttpFilter
      */
     public function build(Builder $builder): Builder
     {
-        $this->addFiltersToQuery($builder);
-        $this->addSortsToQuery($builder);
+        $query = $this->addFiltersToQuery($builder);
+        $this->addSortsToQuery($query);
 
-        $includes = $this->includes($builder->getModel());
+        $includes = $this->includes($query->getModel());
 
         if ($includes !== []) {
             // Eloquent adds parent paths for nested includes. Keep their existing constraints.
-            $existing = $builder->getEagerLoads();
-            $builder->with($includes);
-            $builder->setEagerLoads($existing + $builder->getEagerLoads());
+            $existing = $query->getEagerLoads();
+            $query->with($includes);
+            $query->setEagerLoads($existing + $query->getEagerLoads());
         }
 
-        return $builder;
+        return $query;
     }
 
     /**
@@ -153,46 +151,37 @@ class HttpFilter
             return collect($this->overrides[$attribute]);
         }
 
-        $class = new ReflectionClass($model);
+        $instance = Reflector::getClassAttribute($model, $attribute, ascend: true);
 
-        while ($class !== false) {
-            $attributes = $class->getAttributes($attribute);
-
-            if ($attributes !== []) {
-                $instance = $attributes[0]->newInstance();
-
-                return collect($instance instanceof Includable ? $instance->relations : $instance->columns);
-            }
-
-            $class = $class->getParentClass();
-        }
-
-        return new Collection;
+        return collect($instance instanceof Includable ? $instance->relations : $instance?->columns);
     }
 
     /** @throws HttpException */
     public static function sanitize(string $column): string
     {
-        abort_unless(Str::isMatch(self::VALID_COLUMN_NAME_REGEX, $column), Response::HTTP_BAD_REQUEST);
+        abort_unless(Str::isMatch(self::COLUMN_REGEX, $column), 400);
 
         return $column;
     }
 
-    /** @param Builder<covariant Model> $builder */
-    private function addFiltersToQuery(Builder $builder): void
+    /**
+     * @template TModel of Model
+     *
+     * @param Builder<TModel> $builder
+     *
+     * @return Builder<TModel>
+     */
+    private function addFiltersToQuery(Builder $builder): Builder
     {
-        $allowedFilters = $this->allowedValues($builder->getModel(), FilterableBy::class);
+        $filters = $this->allowedValues($builder->getModel(), FilterableBy::class)
+            ->map(fn (string $filter, string $column) => resolve($filter, ['column' => $column]));
 
-        if ($allowedFilters->isEmpty()) {
-            return;
+        if ($filters->isEmpty()) {
+            return $builder;
         }
 
-        $filters = $allowedFilters->map(
-            static fn ($filter, string $column) => app()->make($filter, ['column' => $column]),
-        );
-
-        // @phpstan-ignore method.notFound (The scope is supplied by Filterable.)
-        $builder->filterOnly($filters, $this->request);
+        // @phpstan-ignore method.notFound, return.type (Filterable supplies the Eloquent scope.)
+        return $builder->filterOnly($filters, $this->request);
     }
 
     /**
@@ -219,7 +208,7 @@ class HttpFilter
         );
 
         $columns = $columns->mapWithKeys(
-            static fn (string $property): array => [$property => ColumnPath::normalizeJsonPath($property)],
+            static fn (string $property) => [$property => ColumnPath::normalizeJsonPath($property)],
         );
 
         foreach ($sorts as $property => $direction) {
@@ -292,7 +281,7 @@ class HttpFilter
         }
 
         // Exact matches come from the model. Honor custom sanitizers for standard column names.
-        if (static::class !== self::class && Str::isMatch(self::VALID_COLUMN_NAME_REGEX, $column)) {
+        if (static::class !== self::class && Str::isMatch(self::COLUMN_REGEX, $column)) {
             $column = static::sanitize($column);
         }
 
@@ -321,22 +310,26 @@ class HttpFilter
             );
         }
 
+        $constraints = $relation->getQuery();
         $related = $relation->getRelationExistenceQuery($relation->getRelated()->newQuery(), $query)
-            ->mergeConstraintsFrom($relation->getQuery());
+            ->mergeConstraintsFrom($constraints);
 
-        $this->copyRelationOrder($related, $relation->getBaseQuery());
+        $this->copyRelationOrder($related, $constraints);
         $column = $related->qualifyColumn($path->column);
 
         $query->orderBy($related->select($column)->limit(1), $direction);
     }
 
     /**
-     * Like mergeConstraintsFrom, qualify columns against the alias Laravel assigns to self-relations.
+     * Use the alias Laravel assigns to self-relations.
      *
      * @param Builder<covariant Model> $related
+     * @param Builder<covariant Model> $relation
      */
-    private function copyRelationOrder(Builder $related, QueryBuilder $source): void
+    private function copyRelationOrder(Builder $related, Builder $relation): void
     {
+        $source = $relation->getQuery();
+
         if (empty($source->orders)) {
             return;
         }

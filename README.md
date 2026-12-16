@@ -3,7 +3,8 @@
 [![Tests](https://github.com/orchidsoftware/filters/actions/workflows/tests.yml/badge.svg)](https://github.com/orchidsoftware/filters/actions/workflows/tests.yml)
 [![Quality](https://github.com/orchidsoftware/filters/actions/workflows/quality.yml/badge.svg)](https://github.com/orchidsoftware/filters/actions/workflows/quality.yml)
 
-Let clients filter, sort and include relationships in Eloquent queries. You decide which fields and relationships are available.
+Let clients filter, sort and include relationships in Eloquent queries. You decide which fields and relationships are
+available.
 
 ```http
 GET /products?filter[status]=active&sort=-price&include=category
@@ -13,20 +14,23 @@ GET /products?filter[status]=active&sort=-price&include=category
 return Product::filter()->paginate()->withQueryString();
 ```
 
-This returns active products with their categories, most expensive first. Orchid Filters works in Laravel applications without the Orchid admin panel.
+This returns active products with their categories, most expensive first. Orchid Filters works in Laravel applications
+without the Orchid admin panel.
 
 ## Installation
 
-Requires PHP 8.3 or later and Laravel 12.4+ or 13.47+.
+Requires PHP 8.3 or later and Laravel 12.77+ or 13.47+.
 
-To try the development branch before the first release, add the Git repository to your application and install `dev-main`.
+To try the development branch before the first release, add the Git repository to your application and install
+`dev-main`.
 
 ```sh
 composer config repositories.orchid-filters vcs https://github.com/orchidsoftware/filters
 composer require orchid/filters:dev-main
 ```
 
-If your version of Orchid Platform already ships the `Orchid\Filters` namespace, use its built-in filters until Platform switches to the standalone package.
+If your version of Orchid Platform already ships the `Orchid\Filters` namespace, use its built-in filters until
+Platform switches to the standalone package.
 
 ## Getting started
 
@@ -63,7 +67,8 @@ class Product extends Model
 }
 ```
 
-Call `filter()` before you fetch the results. Use `defaultSort()` to set the order when the query has none. Laravel's `withQueryString()` keeps the current parameters in pagination links.
+Call `filter()` before you fetch the results. Use `defaultSort()` to set the order when the query has none. Laravel's
+`withQueryString()` keeps the current parameters in pagination links.
 
 ```php
 public function index()
@@ -83,7 +88,8 @@ public function index()
 | `?sort[]=-price&sort[]=name` | Highest prices first, then names in ascending order |
 | `?include=category` | Eager load the category for each product |
 
-Undeclared paths are ignored. Each list is inherited independently from the nearest parent that declares it. An empty attribute such as `#[Includable([])]` disables the inherited list.
+Undeclared paths are ignored. Each list is inherited independently from the nearest parent that declares it. An empty
+attribute such as `#[Includable([])]` disables the inherited list.
 
 ## Column filters
 
@@ -93,18 +99,19 @@ Import the following classes from `Orchid\Filters\Types`. Map each column to a f
 | --- | --- | --- |
 | `Where` | `filter[status]=active` | Exact value |
 | `Like` | `filter[name]=desk` | Substring using Laravel's `whereLike` |
-| `ILike` | `filter[name]=desk` | Case-insensitive substring using PostgreSQL `ILIKE` |
 | `WhereIn` | `filter[id]=2,5` | Any listed value, also accepts `filter[id][]=2&filter[id][]=5` |
 | `WhereBetween` | `filter[price][]=10&filter[price][]=50` | Both bounds, inclusive |
 | `WhereMinMax` | `filter[price][max]=50` | One or both of `min` and `max` |
 | `WhereDate` | `filter[created_at]=2026-01-15` | Calendar date |
 | `WhereDateBetween` | `filter[created_at][start]=2026-01-01` | One or both of `start` and `end` |
 
-Use a single value for `Where`, `Like` and `ILike`. For multiple values, use `WhereIn` with a flat list. `WhereBetween` expects exactly two values. Invalid input shapes, such as a list in `filter[price][min]`, return HTTP 400.
+Use a single value for `Where` and `Like`. For multiple values, use `WhereIn` with a flat list. `WhereBetween` expects
+exactly two values. Invalid input shapes, such as a list in `filter[price][min]`, return HTTP 400.
 
 ### Related columns and JSON
 
-Use a dot for relationships and `->` for JSON keys. For example, to search by category name and sort by a JSON value, you can configure a single query.
+Use a dot for relationships and `->` for JSON keys. For example, to search by category name and sort by a JSON value,
+you can configure a single query.
 
 ```php
 use App\Models\Product;
@@ -120,9 +127,12 @@ Product::filterOnly(
 GET /products?filter[category.name]=Office&sort=-metadata->weight
 ```
 
-List each sortable JSON path explicitly. Allowing `metadata` only permits sorting by the column itself. To keep accepting `?sort=metadata.weight`, add `metadata->weight` to `#[SortableBy]`. For array indexes, `metadata->scores->0` also accepts `?sort=metadata.scores[0]`.
+List each sortable JSON path explicitly. Allowing `metadata` only permits sorting by the column itself. To keep
+accepting `?sort=metadata.weight`, add `metadata->weight` to `#[SortableBy]`. For array indexes, `metadata->scores->0`
+also accepts `?sort=metadata.scores[0]`.
 
-Filtering on a relationship restricts which products match. To return the related records as well, allow the relationship and request it with `include`.
+Filtering on a relationship restricts which products match. To return the related records as well, allow the
+relationship and request it with `include`.
 
 ## Including relationships
 
@@ -135,9 +145,11 @@ public function show(Product $product)
 }
 ```
 
-For `GET /products/1?include=category`, Orchid uses Eloquent's `loadMissing()`. The product isn't queried again. If its category is already loaded, no additional query is needed.
+For `GET /products/1?include=category`, Orchid uses Eloquent's `loadMissing()`. The product isn't queried again. If
+its category is already loaded, no additional query is needed.
 
-Separate paths with commas. To accept `include=category,category.parent`, declare both paths in `#[Includable(['category', 'category.parent'])]`. Allowing `category` alone does not allow `category.parent`.
+Separate paths with commas. To accept `include=category,category.parent`, declare both paths in
+`#[Includable(['category', 'category.parent'])]`. Allowing `category` alone does not allow `category.parent`.
 
 ## Configuring a single query
 
@@ -155,7 +167,8 @@ Product::filterOnly(sortableBy: ['price'])->get();
 
 You can also override the list on a single model with `$product->loadIncludes(['category'])`.
 
-Keep these lists in application code. Apply authorization and tenant restrictions independently of any client-supplied parameters.
+Keep these lists in application code. Apply authorization and tenant restrictions independently of any client-supplied
+parameters.
 
 ## Custom filters
 
@@ -191,9 +204,50 @@ Product::filter([MinimumStock::class])->get();
 Product::filterOnly([MinimumStock::class])->get();
 ```
 
-For `?min_stock=5&filter[status]=active`, the first query returns active products with at least five units in stock. The second applies only the stock condition.
+For `?min_stock=5&filter[status]=active`, the first query returns active products with at least five units in stock.
+The second applies only the stock condition.
 
-If you omit `parameters()`, the filter always runs. If you list several keys, any one of them activates it. Use a pattern such as `options.*` to match nested input.
+Omit `parameters()` to run a query filter on every request. If you list several keys, any one of them activates the
+filter. Use `*` to match nested input, such as `addresses.*.city`.
+
+To check a value instead of its presence, override `shouldApply()`. For example, return
+`$this->request->boolean('in_stock')` to skip `?in_stock=0`.
+
+### Custom column filters
+
+To reuse a condition across columns, extend `ColumnFilter` and implement `apply()`. Orchid resolves relationships and
+JSON paths before passing the column to your method.
+
+```php
+namespace App\Filters;
+
+use Illuminate\Database\Eloquent\Builder;
+use Orchid\Filters\ColumnFilter;
+
+class AtLeast extends ColumnFilter
+{
+    protected function apply(Builder $query, string $column): void
+    {
+        $value = filter_var($this->getHttpValue(), FILTER_VALIDATE_INT);
+        abort_if($value === false, 400, 'Expected an integer.');
+
+        $query->where($column, '>=', $value);
+    }
+}
+```
+
+With `#[FilterableBy(['stock' => AtLeast::class])]`, the request `?filter[stock]=5` selects products with at least
+five units in stock. A missing or null value skips the filter. Zero is valid. Override `getHttpValue()` to read
+another input.
+
+### Upgrading
+
+- Rename `isApply()` to `shouldApply()` in overrides and callers. Keep `parameters()` on query filters. On column
+  filters, any keys you declare are an additional condition. The column value must also be non-null.
+- Move custom column conditions from `run()` or `applyToColumn()` callbacks into `apply()`. Use the supplied `$column`
+  and modify `$query` in place. Replace calls to `applyRange()` with explicit comparisons and skip empty ranges in
+  `shouldApply()`.
+- Replace `ILike` with `Like`. Laravel's `whereLike()` already uses `ILIKE` on PostgreSQL. Existing URLs stay the same.
 
 ## Development
 
@@ -203,7 +257,8 @@ composer test
 composer quality
 ```
 
-The tests use SQLite in memory. The quality checks run Pint, PHPStan at level `max` with Larastan, Rector in dry-run mode and Soda.
+The tests use SQLite in memory. The quality checks run Pint, PHPStan at level `max` with Larastan, Rector in dry-run
+mode and Soda.
 
 ### Mutation testing
 
@@ -213,7 +268,8 @@ With PCOV or Xdebug enabled, run:
 composer infection
 ```
 
-Infection runs PHPUnit and PHPStan against mutations in `src`. CI requires a mutation score (MSI) of at least 95% with no timeouts.
+Infection runs PHPUnit and PHPStan against mutations in `src`. CI requires a mutation score (MSI) of at least 95% with
+no timeouts.
 
 ## License
 
