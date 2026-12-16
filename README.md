@@ -201,6 +201,16 @@ composer quality
 
 The tests use SQLite in memory. The quality checks run Pint, PHPStan at level `max` with Larastan, Rector in dry-run mode and Soda.
 
+### Mutation testing
+
+With PCOV or Xdebug enabled, run:
+
+```sh
+composer infection
+```
+
+Infection runs PHPUnit and PHPStan against mutations in `src`. CI requires a 100% mutation score (MSI) with no timeouts.
+
 ## License
 
 Orchid Filters is available under the [MIT license](LICENSE).

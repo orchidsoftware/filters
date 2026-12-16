@@ -8,10 +8,12 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use LogicException;
 use Orchestra\Testbench\TestCase;
 use Orchid\Filters\Attributes\FilterableBy;
 use Orchid\Filters\Attributes\SortableBy;
@@ -247,6 +249,7 @@ class ColumnPathTest extends TestCase
             ->has('orderedProfile')
             ->filter();
 
+        $this->assertStringContainsString('limit 1)', $query->toSql());
         $cities = $query->get()->pluck('orderedProfile.city');
 
         $this->assertSame(['Paris'], $query->getBindings());
@@ -272,6 +275,19 @@ class ColumnPathTest extends TestCase
         );
     }
 
+    #[TestWith(['profiles.city'])]
+    #[TestWith(['owner.name'])]
+    #[TestWith(['missing.name'])]
+    public function testUnsupportedRelationshipSortsRequireACustomSorter(string $sort): void
+    {
+        request()->replace(['sort' => $sort]);
+
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage("Sort [$sort] requires a HasOne or BelongsTo relationship or a custom sorter.");
+
+        SelectorTestUser::filterOnly(sortableBy: [$sort]);
+    }
+
     public function testBelongsToSortUsesTheRelatedColumn(): void
     {
         request()->replace(['sort' => 'user.name']);
@@ -295,6 +311,15 @@ class ColumnPathTest extends TestCase
             ->pluck('name');
 
         $this->assertSame(['Zoe', 'Amy', 'Max'], $names->all());
+    }
+
+    public function testNestedRelationshipFiltersUseTheFinalColumn(): void
+    {
+        request()->replace(['filter' => ['profile.user.name' => 'Zoe']]);
+
+        $query = SelectorTestUser::filterOnly(filterableBy: ['profile.user.name' => Where::class]);
+
+        $this->assertSame(['Zoe'], $query->pluck('name')->all());
     }
 
     public function testJsonSortingCombinesWithAnArrayIndexFilter(): void
@@ -349,6 +374,12 @@ class SelectorTestUser extends Model
     public function latestProfile(): HasOne
     {
         return $this->hasOne(SelectorTestProfile::class, 'user_id')->latestOfMany();
+    }
+
+    /** @return MorphTo<Model, $this> */
+    public function owner(): MorphTo
+    {
+        return $this->morphTo();
     }
 
     /** @return HasMany<SelectorTestProfile, $this> */

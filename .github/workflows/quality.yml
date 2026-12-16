@@ -30,3 +30,20 @@ jobs:
         run: vendor/bin/rector process --dry-run
       - name: Soda
         run: vendor/bin/soda
+
+  infection:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          extensions: pdo_sqlite
+          coverage: pcov
+          tools: composer:v2
+
+      - run: composer install --prefer-dist --no-interaction --no-progress
+      - run: composer infection

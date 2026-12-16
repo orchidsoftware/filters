@@ -12,6 +12,22 @@ use PHPUnit\Framework\Attributes\TestWith;
 
 class SortDirectionTest extends TestCase
 {
+    public function testTheFirstClickSortsAscendingAndSubsequentClicksToggleDirection(): void
+    {
+        $request = new Request;
+        $filter = new HttpFilter($request);
+
+        $this->assertTrue($filter->isSort());
+        $this->assertSame('title', $filter->revertSort('title'));
+
+        $request->replace(['sort' => 'title']);
+        $this->assertFalse($filter->isSort());
+        $this->assertSame('-title', $filter->revertSort('title'));
+
+        $request->replace(['sort' => '-title']);
+        $this->assertSame('title', $filter->revertSort('title'));
+    }
+
     #[TestWith(['title', 'asc'])]
     #[TestWith(['-title', 'desc'])]
     public function testReportedDirectionMatchesTheQuery(string $sort, string $direction): void
@@ -25,9 +41,21 @@ class SortDirectionTest extends TestCase
         $this->assertStringContainsString('order by "title" '.$direction, $query->toSql());
     }
 
+    public function testNumericJsonKeysWithLeadingZerosRemainObjectKeys(): void
+    {
+        request()->replace(['sort' => 'metadata.items.1.01']);
+
+        $query = FilteredPost::filter();
+
+        $this->assertStringContainsString(
+            "json_extract(\"metadata\", '$.\"items\"[1].\"01\"')",
+            $query->toSql(),
+        );
+    }
+
     public function testInvalidSortValuesDoNotPreventSortingByAllowedColumns(): void
     {
-        request()->replace(['sort' => [['unexpected'], '42', '-title']]);
+        request()->replace(['sort' => [['unexpected'], '0', '42', '-title']]);
 
         $query = FilteredPost::filter();
 

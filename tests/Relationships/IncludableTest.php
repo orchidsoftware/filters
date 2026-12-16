@@ -13,6 +13,7 @@ use Orchid\Filters\Attributes\Includable;
 use Orchid\Filters\HttpFilter;
 use Orchid\Filters\Tests\Fixtures\Role;
 use Orchid\Filters\Tests\Fixtures\User;
+use Orchid\Filters\Types\Where;
 use PHPUnit\Framework\Attributes\TestWith;
 
 class IncludableTest extends TestCase
@@ -32,6 +33,13 @@ class IncludableTest extends TestCase
             $table->foreignId('user_id');
             $table->foreignId('role_id');
         });
+    }
+
+    public function testIncludesReturnsAListOfUniqueRequestedPaths(): void
+    {
+        $filter = new HttpFilter(new Request(['include' => 'unknown, roles.users , roles.users']));
+
+        $this->assertSame(['roles.users'], $filter->includes(new IncludableUser));
     }
 
     public function testNestedIncludesAreLoadedOnceForTheEntireResult(): void
@@ -110,6 +118,21 @@ class IncludableTest extends TestCase
         $role = $result->roles->sole();
         $this->assertSame('Editor', $role->getAttribute('name'));
         $this->assertFalse($role->relationLoaded('users'));
+    }
+
+    public function testFilterOnlyAppliesAllThreeListsTogether(): void
+    {
+        request()->replace(['filter' => ['id' => 42], 'sort' => '-id', 'include' => 'roles']);
+
+        $query = User::filterOnly(
+            filterableBy: ['id' => Where::class],
+            sortableBy: ['id'],
+            includable: ['roles'],
+        );
+
+        $this->assertSame('select * from "users" where "id" = ? order by "id" desc', $query->toSql());
+        $this->assertSame([42], $query->getBindings());
+        $this->assertArrayHasKey('roles', $query->getEagerLoads());
     }
 
     public function testOnlyExplicitlyAllowedPathsAreLoaded(): void

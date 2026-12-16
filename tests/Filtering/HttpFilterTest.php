@@ -4,14 +4,67 @@ declare(strict_types=1);
 
 namespace Orchid\Filters\Tests\Filtering;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Orchestra\Testbench\TestCase;
 use Orchid\Filters\HttpFilter;
 use Orchid\Filters\Tests\Fixtures\FilteredPost;
+use Orchid\Filters\Tests\Fixtures\Role;
+use Orchid\Filters\Types\Like;
 use Orchid\Filters\Types\Where;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 class HttpFilterTest extends TestCase
 {
+    public function testFailedFiltersRestoreTheirOriginalRequest(): void
+    {
+        $filter = new Like('title');
+        $original = $filter->request;
+        $invalid = new Request(['filter' => ['title' => ['invalid']]]);
+
+        try {
+            FilteredPost::filterOnly([$filter], $invalid);
+            $this->fail('Expected an invalid search term to be rejected.');
+        } catch (HttpException $exception) {
+            $this->assertSame(400, $exception->getStatusCode());
+            $this->assertSame($original, $filter->request);
+        }
+    }
+
+    public function testSortingAloneDoesNotRequireTheFilterableTrait(): void
+    {
+        $filter = (new HttpFilter(new Request(['sort' => '-name'])))->withOptions(sortableBy: ['name']);
+
+        $this->assertSame('select * from "roles" order by "name" desc', $filter->build(Role::query())->toSql());
+    }
+
+    public function testCustomFiltersCanExtendBothQuerySteps(): void
+    {
+        $filter = new class extends HttpFilter
+        {
+            protected function addFiltersToQuery(Builder $builder): HttpFilter
+            {
+                return parent::addFiltersToQuery($builder->whereNotNull('published_at'));
+            }
+
+            protected function addSortsToQuery(Builder $builder): HttpFilter
+            {
+                parent::addSortsToQuery($builder);
+                $builder->orderBy('id');
+
+                return $this;
+            }
+        };
+
+        request()->replace(['filter' => ['author_id' => 42], 'sort' => '-title']);
+        $query = FilteredPost::filter(httpFilter: $filter);
+
+        $this->assertSame(
+            'select * from "posts" where "published_at" is not null and "author_id" = ? order by "title" desc, "id" asc',
+            $query->toSql(),
+        );
+    }
+
     public function testInjectedRequestSuppliesBothFiltersAndSorts(): void
     {
         request()->replace(['filter' => ['author_id' => 1]]);

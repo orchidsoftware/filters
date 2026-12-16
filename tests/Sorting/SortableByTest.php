@@ -119,11 +119,14 @@ class SortableByTest extends TestCase
         $this->assertSame([2, 1], $ids);
     }
 
-    public function testDeclaredJsonKeyPreservesALiteralDot(): void
+    /** @param class-string<HttpFilter> $filter */
+    #[TestWith([HttpFilter::class])]
+    #[TestWith([OrderingNameHttpFilter::class])]
+    public function testDeclaredJsonKeyPreservesALiteralDot(string $filter): void
     {
         request()->replace(['sort' => 'metadata->section.name']);
 
-        $names = SortableTestRow::filter()
+        $names = SortableTestRow::filter(httpFilter: new $filter)
             ->defaultSort('id')
             ->pluck('name');
 

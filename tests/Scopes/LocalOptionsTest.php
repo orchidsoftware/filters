@@ -72,6 +72,8 @@ class LocalOptionsTest extends TestCase
             'sort'   => ['title', '-views'],
         ]));
 
+        $this->assertSame($filter, $filter->withOptions());
+
         $local = FilteredPost::filter(
             httpFilter: $filter,
             sortableBy: ['views'],

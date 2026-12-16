@@ -172,7 +172,6 @@ class HttpFilter
     private function allowedValues(Model $model, string $attribute): Collection
     {
         $class = new ReflectionClass($model);
-        $values = [];
 
         while ($class !== false) {
             $attributes = $class->getAttributes($attribute);
@@ -180,15 +179,15 @@ class HttpFilter
             if ($attributes !== []) {
                 $instance = $attributes[0]->newInstance();
 
-                $values = $instance instanceof Includable ? $instance->relations : $instance->columns;
-
-                break;
+                return new Collection(
+                    $instance instanceof Includable ? $instance->relations : $instance->columns
+                );
             }
 
             $class = $class->getParentClass();
         }
 
-        return collect($values);
+        return new Collection;
     }
 
     /**
@@ -245,43 +244,51 @@ class HttpFilter
      */
     protected function addSortsToQuery(Builder $builder)
     {
-        $allowedSorts = $this->options['allowedSorts'];
         $sorts = $this->requestedSorts();
 
-        if ($sorts === [] || $allowedSorts->isEmpty()) {
-            return $this;
-        }
+        if ($sorts !== []) {
+            [$customSorts, $columns] = $this->options['allowedSorts']->partition(
+                static fn (string $sort, int|string $key): bool => is_string($key),
+            );
 
-        [$customSorts, $columns] = $allowedSorts->partition(
-            static fn (string $sort, int|string $key): bool => is_string($key),
-        );
+            $columns = $columns->mapWithKeys(
+                static fn (string $property): array => [
+                    $property => ColumnPath::normalizeJsonPath($property),
+                ],
+            );
 
-        $columns = $columns->mapWithKeys(
-            static fn (string $property): array => [
-                $property => ColumnPath::normalizeJsonPath($property),
-            ],
-        );
+            foreach ($sorts as $property => $direction) {
+                $property = (string) $property;
+                $customSort = $customSorts->get($property);
 
-        foreach ($sorts as $property => $direction) {
-            $property = (string) $property;
-            $customSort = $customSorts->get($property);
-
-            if ($customSort !== null) {
-                $handler = resolve($customSort);
-
-                if (! is_callable($handler)) {
-                    throw new LogicException("Custom sort [$customSort] must be callable.");
+                if ($customSort !== null) {
+                    $this->applyCustomSort($builder, $customSort, $property, $direction);
+                } else {
+                    $this->applyColumnSort($builder, $columns, $property, $direction);
                 }
-
-                $handler($builder, $property, $direction);
-
-                continue;
             }
-
-            $this->applyColumnSort($builder, $columns, $property, $direction);
         }
 
         return $this;
+    }
+
+    /**
+     * @param Builder<covariant Model> $builder
+     * @param 'asc'|'desc'             $direction
+     */
+    private function applyCustomSort(
+        Builder $builder,
+        string $customSort,
+        string $property,
+        string $direction,
+    ): void {
+        $handler = resolve($customSort);
+
+        if (! is_callable($handler)) {
+            throw new LogicException("Custom sort [$customSort] must be callable.");
+        }
+
+        $handler($builder, $property, $direction);
     }
 
     /**

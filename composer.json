@@ -8,6 +8,7 @@
     },
     "require-dev": {
         "cosmira/soda": "^2.3",
+        "infection/infection": "^0.35.16",
         "larastan/larastan": "^3.14",
         "laravel/pint": "^1.14",
         "orchestra/testbench": "^10.0 || ^11.0",
@@ -30,6 +31,7 @@
     },
     "scripts": {
         "test": "phpunit",
+        "infection": "infection --show-mutations",
         "quality": [
             "pint --test",
             "phpstan analyse --memory-limit=1G",
@@ -38,6 +40,9 @@
         ]
     },
     "config": {
-        "sort-packages": true
+        "sort-packages": true,
+        "allow-plugins": {
+            "infection/extension-installer": true
+        }
     }
 }
