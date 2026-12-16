@@ -6,44 +6,47 @@ permissions:
   contents: read
 
 jobs:
-  quality:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
+  composer:
+    uses: orchidsoftware/.github/.github/workflows/composer-validate.yml@f3f586c769dc81c51e18f29f51684af6d7a6aad2 # v1
+    with:
+      php: '8.5'
+      strict: true
 
-      - uses: shivammathur/setup-php@v2
-        with:
-          php-version: '8.5'
-          extensions: pdo_sqlite
-          coverage: none
-          tools: composer:v2
+  pint:
+    uses: orchidsoftware/.github/.github/workflows/pint.yml@f3f586c769dc81c51e18f29f51684af6d7a6aad2 # v1
+    with:
+      php: '8.5'
+      commit: false
 
-      - run: composer validate --strict
-      - run: composer install --prefer-dist --no-interaction --no-progress
-      - name: Pint
-        run: vendor/bin/pint --test
-      - name: PHPStan (max)
-        run: vendor/bin/phpstan analyse --memory-limit=1G
-      - name: Rector
-        run: vendor/bin/rector process --dry-run
-      - name: Soda
-        run: vendor/bin/soda
+  phpstan:
+    uses: orchidsoftware/.github/.github/workflows/phpstan.yml@f3f586c769dc81c51e18f29f51684af6d7a6aad2 # v1
+    with:
+      php: '8.5'
+
+  rector:
+    uses: orchidsoftware/.github/.github/workflows/rector.yml@f3f586c769dc81c51e18f29f51684af6d7a6aad2 # v1
+    with:
+      php: '8.5'
+
+  soda:
+    uses: orchidsoftware/.github/.github/workflows/soda.yml@f3f586c769dc81c51e18f29f51684af6d7a6aad2 # v1
+    with:
+      php: '8.5'
 
   infection:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
+    uses: orchidsoftware/.github/.github/workflows/infection.yml@f3f586c769dc81c51e18f29f51684af6d7a6aad2 # v1
+    with:
+      php: '8.5'
 
-      - uses: shivammathur/setup-php@v2
-        with:
-          php-version: '8.5'
-          extensions: pdo_sqlite
-          coverage: pcov
-          tools: composer:v2
+  phploc:
+    uses: orchidsoftware/.github/.github/workflows/phploc.yml@f3f586c769dc81c51e18f29f51684af6d7a6aad2 # v1
 
-      - run: composer install --prefer-dist --no-interaction --no-progress
-      - run: composer infection
+  typos:
+    uses: orchidsoftware/.github/.github/workflows/typos.yml@f3f586c769dc81c51e18f29f51684af6d7a6aad2 # v1
+
+  semgrep:
+    uses: orchidsoftware/.github/.github/workflows/semgrep.yml@f3f586c769dc81c51e18f29f51684af6d7a6aad2 # v1
+
+  dependencies:
+    if: github.event_name == 'pull_request'
+    uses: orchidsoftware/.github/.github/workflows/dependency-review.yml@f3f586c769dc81c51e18f29f51684af6d7a6aad2 # v1
