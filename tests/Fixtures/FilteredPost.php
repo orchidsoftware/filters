@@ -8,7 +8,6 @@ use Illuminate\Database\Eloquent\Model;
 use Orchid\Filters\Attributes\FilterableBy;
 use Orchid\Filters\Attributes\SortableBy;
 use Orchid\Filters\Filterable;
-use Orchid\Filters\Types\ILike;
 use Orchid\Filters\Types\Like;
 use Orchid\Filters\Types\Where;
 use Orchid\Filters\Types\WhereBetween;
@@ -20,7 +19,7 @@ use Orchid\Filters\Types\WhereMinMax;
 #[FilterableBy([
     'author_id'    => Where::class,
     'title'        => Like::class,
-    'summary'      => ILike::class,
+    'summary'      => Like::class,
     'status'       => WhereIn::class,
     'views'        => WhereBetween::class,
     'score'        => WhereMinMax::class,

@@ -26,7 +26,7 @@ class BindingsTest extends TestCase
         $query = FilteredPost::filter();
 
         $this->assertSame(
-            'select * from "posts" where "author_id" = ? and "title" like ? and "summary" ILIKE ?',
+            'select * from "posts" where "author_id" = ? and "title" like ? and "summary" like ?',
             $query->toSql(),
         );
 

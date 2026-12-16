@@ -9,10 +9,7 @@ use Orchid\Filters\ColumnFilter;
 
 class WhereBetween extends ColumnFilter
 {
-    /**
-     * Constrain the column to the submitted value range.
-     */
-    public function run(Builder $builder): Builder
+    protected function apply(Builder $query, string $column): void
     {
         $values = $this->getHttpValue();
 
@@ -24,9 +21,6 @@ class WhereBetween extends ColumnFilter
             'Expected two bounds.'
         );
 
-        return $this->applyToColumn(
-            $builder,
-            fn (Builder $query, string $column) => $query->whereBetween($column, $values),
-        );
+        $query->whereBetween($column, $values);
     }
 }

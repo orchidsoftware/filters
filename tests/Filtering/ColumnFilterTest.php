@@ -6,11 +6,32 @@ namespace Orchid\Filters\Tests\Filtering;
 
 use Orchestra\Testbench\TestCase;
 use Orchid\Filters\Tests\Fixtures\FilteredPost;
+use Orchid\Filters\Types\Where;
 use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
 class ColumnFilterTest extends TestCase
 {
+    public function testColumnFiltersRequireBothTheParameterAndTheValue(): void
+    {
+        $filter = new class('author_id') extends Where
+        {
+            public function parameters(): array
+            {
+                return ['by_author'];
+            }
+        };
+
+        request()->replace(['filter' => ['author_id' => 42]]);
+        $this->assertSame('select * from "posts"', FilteredPost::filterOnly([$filter])->toSql());
+
+        request()->replace(['by_author' => 1]);
+        $this->assertSame('select * from "posts"', FilteredPost::filterOnly([$filter])->toSql());
+
+        request()->replace(['by_author' => 1, 'filter' => ['author_id' => 0]]);
+        $this->assertSame([0], FilteredPost::filterOnly([$filter])->getBindings());
+    }
+
     public function testLikeMatchesPartOfTheTitle(): void
     {
         request()->replace(['filter' => ['title' => 'Laravel']]);
@@ -21,13 +42,14 @@ class ColumnFilterTest extends TestCase
         $this->assertSame(['%Laravel%'], $query->getBindings());
     }
 
-    public function testILikeMatchesPartOfTheSummaryIgnoringCase(): void
+    public function testLikeUsesCaseInsensitiveSearchOnPostgres(): void
     {
+        config(['database.default' => 'pgsql']);
         request()->replace(['filter' => ['summary' => 'orchid']]);
 
         $query = FilteredPost::filter();
 
-        $this->assertStringContainsString('"summary" ILIKE ?', $query->toSql());
+        $this->assertStringContainsString(' ilike ?', $query->toSql());
         $this->assertSame(['%orchid%'], $query->getBindings());
     }
 
@@ -104,6 +126,16 @@ class ColumnFilterTest extends TestCase
 
         $this->assertSame('select * from "posts" where "score" >= ?', $query->toSql());
         $this->assertSame([1], $query->getBindings());
+    }
+
+    public function testAnUpperBoundOfZeroIsNotEmpty(): void
+    {
+        request()->replace(['filter' => ['score' => ['max' => 0]]]);
+
+        $query = FilteredPost::filter();
+
+        $this->assertSame('select * from "posts" where "score" <= ?', $query->toSql());
+        $this->assertSame([0], $query->getBindings());
     }
 
     public function testPublicationRangeIncludesBothDates(): void

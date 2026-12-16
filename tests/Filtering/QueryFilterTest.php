@@ -26,6 +26,28 @@ class QueryFilterTest extends TestCase
         $this->assertSame('select * from "users" where "verified_at" is not null', $query->toSql());
     }
 
+    public function testAFilterCanRequireAnExplicitOptIn(): void
+    {
+        $filter = new class extends QueryFilter
+        {
+            public function shouldApply(): bool
+            {
+                return $this->request->boolean('verified');
+            }
+
+            public function run(Builder $builder): Builder
+            {
+                return $builder->whereNotNull('verified_at');
+            }
+        };
+
+        request()->replace(['verified' => '0']);
+        $this->assertSame('select * from "users"', User::filterOnly([$filter])->toSql());
+
+        request()->replace(['verified' => '1']);
+        $this->assertSame('select * from "users" where "verified_at" is not null', User::filterOnly([$filter])->toSql());
+    }
+
     public function testAParentKeyDoesNotMatchAChildPattern(): void
     {
         request()->replace(['address' => 'Paris']);
@@ -43,9 +65,9 @@ class VerifiedFilter extends QueryFilter
         parent::__construct();
     }
 
-    public function shouldApply(): bool
+    public function parameters(): array
     {
-        return $this->matches($this->pattern, 'verified');
+        return [$this->pattern, 'verified'];
     }
 
     public function run(Builder $builder): Builder

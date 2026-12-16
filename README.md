@@ -93,14 +93,13 @@ Import the following classes from `Orchid\Filters\Types`. Map each column to a f
 | --- | --- | --- |
 | `Where` | `filter[status]=active` | Exact value |
 | `Like` | `filter[name]=desk` | Substring using Laravel's `whereLike` |
-| `ILike` | `filter[name]=desk` | Case-insensitive substring using PostgreSQL `ILIKE` |
 | `WhereIn` | `filter[id]=2,5` | Any listed value, also accepts `filter[id][]=2&filter[id][]=5` |
 | `WhereBetween` | `filter[price][]=10&filter[price][]=50` | Both bounds, inclusive |
 | `WhereMinMax` | `filter[price][max]=50` | One or both of `min` and `max` |
 | `WhereDate` | `filter[created_at]=2026-01-15` | Calendar date |
 | `WhereDateBetween` | `filter[created_at][start]=2026-01-01` | One or both of `start` and `end` |
 
-Use a single value for `Where`, `Like` and `ILike`. For multiple values, use `WhereIn` with a flat list. `WhereBetween` expects exactly two values. Invalid input shapes, such as a list in `filter[price][min]`, return HTTP 400.
+Use a single value for `Where` and `Like`. For multiple values, use `WhereIn` with a flat list. `WhereBetween` expects exactly two values. Invalid input shapes, such as a list in `filter[price][min]`, return HTTP 400.
 
 ### Related columns and JSON
 
@@ -169,9 +168,9 @@ use Orchid\Filters\QueryFilter;
 
 class MinimumStock extends QueryFilter
 {
-    public function shouldApply(): bool
+    public function parameters(): array
     {
-        return $this->request->has('min_stock');
+        return ['min_stock'];
     }
 
     public function run(Builder $builder): Builder
@@ -193,17 +192,39 @@ Product::filterOnly([MinimumStock::class])->get();
 
 For `?min_stock=5&filter[status]=active`, the first query returns active products with at least five units in stock. The second applies only the stock condition.
 
-By default, a `QueryFilter` runs on every request. Override `shouldApply()` to decide when to run it. Use `$this->request->has('min_stock')` to include zero, or `$this->request->boolean('in_stock')` for a checkbox.
+Omit `parameters()` to run a query filter on every request. If you list several keys, any one of them activates the filter. Use `*` to match nested input, such as `addresses.*.city`.
 
-To match any of several keys, including nested input, use `$this->matches('city', 'addresses.*.city')`. The filter runs once even if several keys match.
+To check a value instead of its presence, override `shouldApply()`. For example, return `$this->request->boolean('in_stock')` to skip `?in_stock=0`.
 
-A `ColumnFilter` such as `Where` runs when `getHttpValue()` returns a non-null value. Both `0` and `false` are valid values.
+### Custom column filters
 
-### Upgrading custom filters
+To reuse a condition across columns, extend `ColumnFilter` and implement `apply()`. Orchid resolves relationships and JSON paths before passing the column to your method.
 
-Rename `isApply()` to `shouldApply()` in overrides and callers. If a `QueryFilter` previously returned keys from `parameters()`, move the condition to `shouldApply()` as shown above. Otherwise the filter will run on every request. For column filters, override `getHttpValue()` to read a different input or `shouldApply()` to change the condition.
+```php
+namespace App\Filters;
 
-Only Orchid Platform's `Orchid\Screen\Filter` uses `parameters()` for its form, active label and reset link.
+use Illuminate\Database\Eloquent\Builder;
+use Orchid\Filters\ColumnFilter;
+
+class AtLeast extends ColumnFilter
+{
+    protected function apply(Builder $query, string $column): void
+    {
+        $value = $this->getHttpValue();
+        abort_unless(is_numeric($value), 400, 'Expected a number.');
+
+        $query->where($column, '>=', $value);
+    }
+}
+```
+
+With `#[FilterableBy(['stock' => AtLeast::class])]`, the request `?filter[stock]=5` selects products with at least five units in stock. A missing or null value skips the filter. Zero is valid. Override `getHttpValue()` to read another input.
+
+### Upgrading
+
+- Rename `isApply()` to `shouldApply()` in overrides and callers. Keep `parameters()` on query filters. On column filters, any keys you declare are an additional condition. The column value must also be non-null.
+- Move custom column conditions from `run()` or `applyToColumn()` callbacks into `apply()`. Use the supplied `$column` and modify `$query` in place. Replace calls to `applyRange()` with explicit comparisons and skip empty ranges in `shouldApply()`.
+- Replace `ILike` with `Like`. Laravel's `whereLike()` already uses `ILIKE` on PostgreSQL. Existing URLs stay the same.
 
 ## Development
 

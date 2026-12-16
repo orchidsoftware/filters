@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Orchid\Filters;
 
-use Closure;
 use DateTimeInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -25,29 +24,38 @@ abstract class ColumnFilter extends QueryFilter
 
     public function shouldApply(): bool
     {
-        return $this->getHttpValue() !== null;
-    }
-
-    protected static function dateValue(mixed $value): string|DateTimeInterface
-    {
-        if ($value instanceof DateTimeInterface) {
-            return $value;
-        }
-
-        abort_unless(is_scalar($value), 400, 'Expected a date.');
-
-        return (string) $value;
+        return parent::shouldApply() && $this->getHttpValue() !== null;
     }
 
     /**
      * @template TModel of Model
      *
-     * @param Builder<TModel>     $builder
-     * @param 'where'|'whereDate' $method
+     * @param Builder<TModel> $builder
      *
      * @return Builder<TModel>
      */
-    protected function applyRange(Builder $builder, string $from, string $to, string $method): Builder
+    public function run(Builder $builder): Builder
+    {
+        $path = ColumnPath::parseRelation($this->column);
+
+        // A qualified SQL column may also contain a dot.
+        if ($path === null || ! $builder->getModel()->isRelation(Str::before($path->relation, '.'))) {
+            $this->apply($builder, ColumnPath::normalizeJsonPath($this->column));
+
+            return $builder;
+        }
+
+        return $builder->whereHas(
+            $path->relation,
+            fn (Builder $related) => $this->apply($related, $related->qualifyColumn($path->column)),
+        );
+    }
+
+    /** @param Builder<covariant Model> $query */
+    abstract protected function apply(Builder $query, string $column): void;
+
+    /** @return array<string, mixed> */
+    protected function bounds(string $from, string $to): array
     {
         $value = $this->getHttpValue();
         abort_unless(is_array($value), 400, 'Expected a range.');
@@ -59,51 +67,17 @@ abstract class ColumnFilter extends QueryFilter
 
         abort_if($bounds->contains(fn ($bound) => is_array($bound)), 400, 'Expected one value per bound.');
 
-        $bounds = $bounds->filter(filled(...));
-
-        // An empty whereHas would exclude models without a related row.
-        if ($bounds->isEmpty()) {
-            return $builder;
-        }
-
-        return $this->applyToColumn(
-            $builder,
-            static function (Builder $query, string $column) use ($bounds, $method): void {
-                foreach ($bounds as $operator => $bound) {
-                    if ($method === 'whereDate') {
-                        $query->whereDate($column, $operator, self::dateValue($bound));
-
-                        continue;
-                    }
-
-                    $query->where($column, $operator, $bound);
-                }
-            },
-        );
+        return $bounds->filter(filled(...))->all();
     }
 
-    /**
-     * @template TModel of Model
-     *
-     * @param Builder<TModel>                                  $builder
-     * @param Closure(Builder<covariant Model>, string): mixed $filter
-     *
-     * @return Builder<TModel>
-     */
-    protected function applyToColumn(Builder $builder, Closure $filter): Builder
+    protected static function dateValue(mixed $value): string|DateTimeInterface
     {
-        $path = ColumnPath::parseRelation($this->column);
-
-        // A qualified SQL column may also contain a dot.
-        if ($path === null || ! $builder->getModel()->isRelation(Str::before($path->relation, '.'))) {
-            $filter($builder, ColumnPath::normalizeJsonPath($this->column));
-
-            return $builder;
+        if ($value instanceof DateTimeInterface) {
+            return $value;
         }
 
-        return $builder->whereHas(
-            $path->relation,
-            fn (Builder $related) => $filter($related, $related->qualifyColumn($path->column)),
-        );
+        abort_unless(is_scalar($value), 400, 'Expected a date.');
+
+        return (string) $value;
     }
 }
