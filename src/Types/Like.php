@@ -14,11 +14,12 @@ class Like extends ColumnFilter
      */
     public function run(Builder $builder): Builder
     {
-        $value = '%'.$this->getHttpValue().'%';
+        $value = $this->getHttpValue();
+        abort_unless(is_scalar($value) || $value instanceof \Stringable, 400, 'Expected a search term.');
 
         return $this->applyToColumn(
             $builder,
-            fn (Builder $query, string $column) => $query->whereLike($column, $value),
+            fn (Builder $query, string $column) => $query->whereLike($column, '%'.$value.'%'),
         );
     }
 }

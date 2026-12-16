@@ -58,11 +58,11 @@ class HttpFilter
     /**
      * Read the requested order when applying the query or rendering a table header.
      *
-     * @return Collection<array-key, 'asc'|'desc'>
+     * @return array<array-key, 'asc'|'desc'>
      */
-    private function requestedSorts(): Collection
+    private function requestedSorts(): array
     {
-        $sorts = collect();
+        $sorts = [];
 
         // Reassigning a key preserves its first position and uses its last direction.
         foreach ($this->request->collect('sort') as $sort) {
@@ -70,7 +70,7 @@ class HttpFilter
                 continue;
             }
 
-            $sorts->put(ltrim($sort, '-'), str_starts_with($sort, '-') ? 'desc' : 'asc');
+            $sorts[ltrim($sort, '-')] = str_starts_with($sort, '-') ? 'desc' : 'asc';
         }
 
         return $sorts;
@@ -172,6 +172,7 @@ class HttpFilter
     private function allowedValues(Model $model, string $attribute): Collection
     {
         $class = new ReflectionClass($model);
+        $values = [];
 
         while ($class !== false) {
             $attributes = $class->getAttributes($attribute);
@@ -179,13 +180,15 @@ class HttpFilter
             if ($attributes !== []) {
                 $instance = $attributes[0]->newInstance();
 
-                return collect($instance instanceof Includable ? $instance->relations : $instance->columns);
+                $values = $instance instanceof Includable ? $instance->relations : $instance->columns;
+
+                break;
             }
 
             $class = $class->getParentClass();
         }
 
-        return collect();
+        return collect($values);
     }
 
     /**
@@ -215,7 +218,7 @@ class HttpFilter
      */
     protected function addFiltersToQuery(Builder $builder)
     {
-        $allowedFilters = $this->options->get('allowedFilters');
+        $allowedFilters = $this->options['allowedFilters'];
 
         if ($allowedFilters->isEmpty()) {
             return $this;
@@ -242,10 +245,10 @@ class HttpFilter
      */
     protected function addSortsToQuery(Builder $builder)
     {
-        $allowedSorts = $this->options->get('allowedSorts');
+        $allowedSorts = $this->options['allowedSorts'];
         $sorts = $this->requestedSorts();
 
-        if ($sorts->isEmpty() || $allowedSorts->isEmpty()) {
+        if ($sorts === [] || $allowedSorts->isEmpty()) {
             return $this;
         }
 
@@ -265,6 +268,11 @@ class HttpFilter
 
             if ($customSort !== null) {
                 $handler = resolve($customSort);
+
+                if (! is_callable($handler)) {
+                    throw new LogicException("Custom sort [$customSort] must be callable.");
+                }
+
                 $handler($builder, $property, $direction);
 
                 continue;
@@ -330,15 +338,16 @@ class HttpFilter
     {
         $name = $path->relation;
         $relation = $query->getModel()->isRelation($name) ? $query->getRelation($name) : null;
-        $sortable = $relation instanceof HasOne
-            || ($relation instanceof BelongsTo && ! $relation instanceof MorphTo);
 
-        if (! $sortable) {
-            throw new LogicException(sprintf(
-                'Sort [%s.%s] requires a HasOne or BelongsTo relationship or a custom sorter.',
-                $name,
-                $path->column,
-            ));
+        if (
+            $relation instanceof MorphTo
+            || ! ($relation instanceof HasOne || $relation instanceof BelongsTo)
+        ) {
+            $property = $name.'.'.$path->column;
+
+            throw new LogicException(
+                "Sort [$property] requires a HasOne or BelongsTo relationship or a custom sorter."
+            );
         }
 
         $related = $relation->getRelationExistenceQuery($relation->getRelated()->newQuery(), $query)
@@ -363,9 +372,10 @@ class HttpFilter
 
         $from = $source->from;
         $to = $related->getModel()->getTable();
+        $qualify = is_string($from) && $from !== $to;
 
         foreach ($source->orders as $order) {
-            if (is_string($from) && $from !== $to && is_string($order['column'] ?? null)) {
+            if (is_array($order) && is_string($order['column'] ?? null) && $qualify) {
                 $order['column'] = Str::replaceStart($from.'.', $to.'.', $order['column']);
             }
 
@@ -382,7 +392,7 @@ class HttpFilter
     {
         $sorts = $this->requestedSorts();
 
-        return $property === null ? $sorts->isEmpty() : $sorts->has($property);
+        return $property === null ? $sorts === [] : isset($sorts[$property]);
     }
 
     /**
@@ -400,7 +410,7 @@ class HttpFilter
      */
     public function getSort(string $property): string
     {
-        return $this->requestedSorts()->get($property, 'desc');
+        return $this->requestedSorts()[$property] ?? 'desc';
     }
 
     /**
@@ -410,6 +420,6 @@ class HttpFilter
      */
     public function getFilter(string $property)
     {
-        return Arr::get($this->request->input('filter', []), $property);
+        return Arr::get($this->request->array('filter'), $property);
     }
 }

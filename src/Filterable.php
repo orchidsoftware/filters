@@ -66,7 +66,7 @@ trait Filterable
         }
 
         foreach ($this->resolveFilters($filters) as $filter) {
-            $filter = is_string($filter) ? resolve($filter) : $filter;
+            $filter = is_string($filter) ? app()->get($filter) : $filter;
 
             // A caller may reuse the same filter instance with a different request.
             $original = $filter->request;
@@ -101,11 +101,12 @@ trait Filterable
      */
     private function resolveFilters(iterable|string $filters): iterable
     {
-        return is_string($filters) ? resolve($filters) : $filters;
+        return is_string($filters) ? app()->get($filters) : $filters;
     }
 
     /**
      * @param Builder<static> $builder
+     * @param 'asc'|'desc'    $direction
      *
      * @return Builder<static>
      */
@@ -113,7 +114,6 @@ trait Filterable
     protected function defaultSort(Builder $builder, string $column, string $direction = 'asc')
     {
         if (empty($builder->getQuery()->orders)) {
-            // @phpstan-ignore argument.type (Laravel normalizes and validates sort directions.)
             $builder->orderBy($column, $direction);
         }
 

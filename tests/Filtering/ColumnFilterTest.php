@@ -1,0 +1,143 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Orchid\Filters\Tests\Filtering;
+
+use Orchestra\Testbench\TestCase;
+use Orchid\Filters\Tests\Fixtures\FilteredPost;
+use PHPUnit\Framework\Attributes\TestWith;
+use Symfony\Component\HttpKernel\Exception\HttpException;
+
+class ColumnFilterTest extends TestCase
+{
+    public function testLikeMatchesPartOfTheTitle(): void
+    {
+        request()->replace(['filter' => ['title' => 'Laravel']]);
+
+        $query = FilteredPost::filter();
+
+        $this->assertStringContainsString('"title" like ?', $query->toSql());
+        $this->assertSame(['%Laravel%'], $query->getBindings());
+    }
+
+    public function testILikeMatchesPartOfTheSummaryIgnoringCase(): void
+    {
+        request()->replace(['filter' => ['summary' => 'orchid']]);
+
+        $query = FilteredPost::filter();
+
+        $this->assertStringContainsString('"summary" ILIKE ?', $query->toSql());
+        $this->assertSame(['%orchid%'], $query->getBindings());
+    }
+
+    /** @param string|list<string> $statuses */
+    #[TestWith(['draft,published'])]
+    #[TestWith([['draft', 'published']])]
+    public function testWhereInAcceptsBothFormsOfTheStatusList(string|array $statuses): void
+    {
+        request()->replace(['filter' => ['status' => $statuses]]);
+
+        $query = FilteredPost::filter();
+
+        $this->assertStringContainsString('"status" in (?, ?)', $query->toSql());
+        $this->assertSame(['draft', 'published'], $query->getBindings());
+    }
+
+    public function testBetweenPreservesTheOrderOfTheBounds(): void
+    {
+        request()->replace(['filter' => ['views' => [2, 10]]]);
+
+        $query = FilteredPost::filter();
+
+        $this->assertStringContainsString('"views" between ? and ?', $query->toSql());
+        $this->assertSame([2, 10], $query->getBindings());
+    }
+
+    #[TestWith(['views', '2'])]
+    #[TestWith(['views', [2]])]
+    #[TestWith(['views', [2, 5, 10]])]
+    #[TestWith(['title', ['unexpected']])]
+    #[TestWith(['summary', ['unexpected']])]
+    #[TestWith(['published_at', ['start' => ['unexpected']]])]
+    public function testInvalidFilterValuesAreRejected(string $column, mixed $value): void
+    {
+        request()->replace(['filter' => [$column => $value]]);
+
+        try {
+            FilteredPost::filter();
+            $this->fail('Expected an invalid filter value to be rejected.');
+        } catch (HttpException $exception) {
+            $this->assertSame(400, $exception->getStatusCode());
+        }
+    }
+
+    public function testWhereInAcceptsASingleNumericValue(): void
+    {
+        request()->replace(['filter' => ['status' => 0]]);
+
+        $this->assertSame([0], FilteredPost::filter()->getBindings());
+    }
+
+    public function testScoreRangeIncludesBothBounds(): void
+    {
+        request()->replace(['filter' => ['score' => ['min' => 1, 'max' => 5]]]);
+
+        $query = FilteredPost::filter();
+
+        $this->assertStringContainsString('"score" >= ? and "score" <= ?', $query->toSql());
+        $this->assertSame([1, 5], $query->getBindings());
+    }
+
+    public function testMinimumScoreDoesNotRequireAMaximum(): void
+    {
+        request()->replace(['filter' => ['score' => ['min' => 1]]]);
+
+        $query = FilteredPost::filter();
+
+        $this->assertSame('select * from "posts" where "score" >= ?', $query->toSql());
+        $this->assertSame([1], $query->getBindings());
+    }
+
+    public function testPublicationRangeIncludesBothDates(): void
+    {
+        request()->replace(['filter' => [
+            'published_at' => ['start' => '2023-01-01', 'end' => '2023-02-01'],
+        ]]);
+
+        $query = FilteredPost::filter();
+
+        $date = 'strftime(\'%Y-%m-%d\', "published_at")';
+        $this->assertStringContainsString(
+            "where $date >= cast(? as text) and $date <= cast(? as text)",
+            $query->toSql(),
+        );
+        $this->assertSame(['2023-01-01', '2023-02-01'], $query->getBindings());
+    }
+
+    public function testStartDateDoesNotRequireAnEndDate(): void
+    {
+        request()->replace(['filter' => ['published_at' => ['start' => '2023-01-01']]]);
+
+        $query = FilteredPost::filter();
+
+        $this->assertStringContainsString(
+            'where strftime(\'%Y-%m-%d\', "published_at") >= cast(? as text)',
+            $query->toSql(),
+        );
+        $this->assertSame(['2023-01-01'], $query->getBindings());
+    }
+
+    public function testExactAndPartialMatchesApplyTogether(): void
+    {
+        request()->replace(['filter' => [
+            'author_id' => 42,
+            'title'     => 'Laravel',
+        ]]);
+
+        $query = FilteredPost::filter();
+
+        $this->assertStringContainsString('"author_id" = ? and "title" like ?', $query->toSql());
+        $this->assertSame([42, '%Laravel%'], $query->getBindings());
+    }
+}

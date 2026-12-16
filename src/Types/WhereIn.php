@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Orchid\Filters\Types;
 
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
 use Orchid\Filters\ColumnFilter;
 
 class WhereIn extends ColumnFilter
@@ -15,7 +16,7 @@ class WhereIn extends ColumnFilter
     public function run(Builder $builder): Builder
     {
         $value = $this->getHttpValue();
-        $values = collect(is_string($value) ? explode(',', $value) : $value);
+        $values = is_string($value) ? explode(',', $value) : Collection::wrap($value);
 
         return $this->applyToColumn(
             $builder,

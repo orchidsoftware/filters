@@ -14,9 +14,17 @@ class WhereBetween extends ColumnFilter
      */
     public function run(Builder $builder): Builder
     {
+        $values = $this->getHttpValue();
+
+        abort_unless(
+            is_iterable($values) && (! is_array($values) || count($values) === 2),
+            400,
+            'Expected two bounds.'
+        );
+
         return $this->applyToColumn(
             $builder,
-            fn (Builder $query, string $column) => $query->whereBetween($column, $this->getHttpValue()),
+            fn (Builder $query, string $column) => $query->whereBetween($column, $values),
         );
     }
 }

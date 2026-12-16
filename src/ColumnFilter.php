@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Orchid\Filters;
 
 use Closure;
+use DateTimeInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Arr;
@@ -41,7 +42,7 @@ abstract class ColumnFilter extends QueryFilter
      */
     public function getHttpValue(): mixed
     {
-        return Arr::get($this->request->input('filter', []), $this->column);
+        return Arr::get($this->request->array('filter'), $this->column);
     }
 
     public function isApply(): bool
@@ -51,6 +52,17 @@ abstract class ColumnFilter extends QueryFilter
         }
 
         return parent::isApply();
+    }
+
+    protected static function dateValue(mixed $value): string|DateTimeInterface
+    {
+        if ($value instanceof DateTimeInterface) {
+            return $value;
+        }
+
+        abort_unless(is_scalar($value), 400, 'Expected a date.');
+
+        return (string) $value;
     }
 
     /**
@@ -63,10 +75,10 @@ abstract class ColumnFilter extends QueryFilter
      */
     protected function applyRange(Builder $builder, string $from, string $to, string $method): Builder
     {
-        $value = collect($this->getHttpValue());
+        $value = $this->getHttpValue();
         $bounds = collect([
-            '>=' => $value->get($from),
-            '<=' => $value->get($to),
+            '>=' => data_get($value, $from),
+            '<=' => data_get($value, $to),
         ])->filter(filled(...));
 
         // An empty whereHas would exclude models without a related row.
@@ -78,7 +90,13 @@ abstract class ColumnFilter extends QueryFilter
             $builder,
             static function (Builder $query, string $column) use ($bounds, $method): void {
                 foreach ($bounds as $operator => $bound) {
-                    $query->{$method}($column, $operator, $bound);
+                    if ($method === 'whereDate') {
+                        $query->whereDate($column, $operator, self::dateValue($bound));
+
+                        continue;
+                    }
+
+                    $query->where($column, $operator, $bound);
                 }
             },
         );

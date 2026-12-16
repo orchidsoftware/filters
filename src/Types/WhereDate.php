@@ -14,9 +14,11 @@ class WhereDate extends ColumnFilter
      */
     public function run(Builder $builder): Builder
     {
+        $date = self::dateValue($this->getHttpValue());
+
         return $this->applyToColumn(
             $builder,
-            fn (Builder $query, string $column) => $query->whereDate($column, $this->getHttpValue()),
+            fn (Builder $query, string $column) => $query->whereDate($column, $date),
         );
     }
 }
