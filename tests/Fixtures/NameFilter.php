@@ -9,9 +9,9 @@ use Orchid\Filters\QueryFilter;
 
 class NameFilter extends QueryFilter
 {
-    public function parameters(): array
+    public function shouldApply(): bool
     {
-        return ['name'];
+        return $this->request->has('name');
     }
 
     public function run(Builder $builder): Builder

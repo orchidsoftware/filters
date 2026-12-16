@@ -9,9 +9,9 @@ use Orchid\Filters\QueryFilter;
 
 class EmailFilter extends QueryFilter
 {
-    public function parameters(): array
+    public function shouldApply(): bool
     {
-        return ['email'];
+        return $this->request->has('email');
     }
 
     public function run(Builder $builder): Builder

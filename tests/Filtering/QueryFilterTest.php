@@ -13,6 +13,7 @@ use PHPUnit\Framework\Attributes\TestWith;
 class QueryFilterTest extends TestCase
 {
     /** @param array<string, mixed> $input */
+    #[TestWith(['unused', ['verified' => 0]])]
     #[TestWith(['address.*', ['address' => ['city' => 'Paris']]])]
     #[TestWith(['*.address.*', ['home.address.city' => 'Paris']])]
     #[TestWith(['address.city', ['address' => ['city' => null]]])]
@@ -42,9 +43,9 @@ class VerifiedFilter extends QueryFilter
         parent::__construct();
     }
 
-    public function parameters(): array
+    public function shouldApply(): bool
     {
-        return [$this->pattern];
+        return $this->matches($this->pattern, 'verified');
     }
 
     public function run(Builder $builder): Builder

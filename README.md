@@ -169,9 +169,9 @@ use Orchid\Filters\QueryFilter;
 
 class MinimumStock extends QueryFilter
 {
-    public function parameters(): array
+    public function shouldApply(): bool
     {
-        return ['min_stock'];
+        return $this->request->has('min_stock');
     }
 
     public function run(Builder $builder): Builder
@@ -193,7 +193,17 @@ Product::filterOnly([MinimumStock::class])->get();
 
 For `?min_stock=5&filter[status]=active`, the first query returns active products with at least five units in stock. The second applies only the stock condition.
 
-If you omit `parameters()`, the filter always runs. If you list several keys, any one of them activates it. Use a pattern such as `options.*` to match nested input.
+By default, a `QueryFilter` runs on every request. Override `shouldApply()` to decide when to run it. Use `$this->request->has('min_stock')` to include zero, or `$this->request->boolean('in_stock')` for a checkbox.
+
+To match any of several keys, including nested input, use `$this->matches('city', 'addresses.*.city')`. The filter runs once even if several keys match.
+
+A `ColumnFilter` such as `Where` runs when `getHttpValue()` returns a non-null value. Both `0` and `false` are valid values.
+
+### Upgrading custom filters
+
+Rename `isApply()` to `shouldApply()` in overrides and callers. If a `QueryFilter` previously returned keys from `parameters()`, move the condition to `shouldApply()` as shown above. Otherwise the filter will run on every request. For column filters, override `getHttpValue()` to read a different input or `shouldApply()` to change the condition.
+
+Only Orchid Platform's `Orchid\Screen\Filter` uses `parameters()` for its form, active label and reset link.
 
 ## Development
 

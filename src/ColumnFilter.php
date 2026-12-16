@@ -18,24 +18,14 @@ abstract class ColumnFilter extends QueryFilter
         parent::__construct();
     }
 
-    /** @return list<string> */
-    public function parameters(): array
-    {
-        return ['filter.'.$this->column];
-    }
-
     public function getHttpValue(): mixed
     {
         return Arr::get($this->request->array('filter'), $this->column);
     }
 
-    public function isApply(): bool
+    public function shouldApply(): bool
     {
-        if ($this->parameters() === ['filter.'.$this->column]) {
-            return $this->getHttpValue() !== null;
-        }
-
-        return parent::isApply();
+        return $this->getHttpValue() !== null;
     }
 
     protected static function dateValue(mixed $value): string|DateTimeInterface

@@ -28,17 +28,7 @@ abstract class QueryFilter
      */
     public function filter(Builder $builder): Builder
     {
-        return $builder->when($this->isApply(), fn (Builder $builder) => $this->run($builder));
-    }
-
-    /**
-     * Return the request keys that activate the filter, or an empty array to always apply it.
-     *
-     * @return array<string>
-     */
-    public function parameters(): array
-    {
-        return [];
+        return $builder->when($this->shouldApply(), fn (Builder $builder) => $this->run($builder));
     }
 
     /**
@@ -50,12 +40,15 @@ abstract class QueryFilter
      */
     abstract public function run(Builder $builder): Builder;
 
-    public function isApply(): bool
+    public function shouldApply(): bool
     {
-        $parameters = $this->parameters();
+        return true;
+    }
 
-        return $parameters === []
-            || $this->request->hasAny($parameters)
+    /** Match any request key, including wildcard paths such as addresses.*.city. */
+    protected function matches(string ...$parameters): bool
+    {
+        return $this->request->hasAny($parameters)
             || $this->request->collect()
                 ->dot()
                 ->keys()
