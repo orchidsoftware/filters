@@ -6,14 +6,24 @@ namespace Orchid\Filters\Types;
 
 use Illuminate\Database\Eloquent\Builder;
 use Orchid\Filters\ColumnFilter;
+use Stringable;
 
 class Like extends ColumnFilter
 {
-    protected function apply(Builder $query, string $column): void
+    public function shouldApply(): bool
+    {
+        return parent::shouldApply() && $this->term() !== null;
+    }
+
+    private function term(): ?string
     {
         $value = $this->getHttpValue();
-        abort_unless(is_scalar($value) || $value instanceof \Stringable, 400, 'Expected a search term.');
 
-        $query->whereLike($column, '%'.$value.'%');
+        return is_scalar($value) || $value instanceof Stringable ? (string) $value : null;
+    }
+
+    protected function apply(Builder $query, string $column): void
+    {
+        $query->whereLike($column, "%{$this->term()}%");
     }
 }

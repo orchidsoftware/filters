@@ -105,8 +105,24 @@ Import the following classes from `Orchid\Filters\Types`. Map each column to a f
 | `WhereDate` | `filter[created_at]=2026-01-15` | Calendar date |
 | `WhereDateBetween` | `filter[created_at][start]=2026-01-01` | One or both of `start` and `end` |
 
-Use a single value for `Where` and `Like`. For multiple values, use `WhereIn` with a flat list. `WhereBetween` expects
-exactly two values. Invalid input shapes, such as a list in `filter[price][min]`, return HTTP 400.
+### Validating filter input
+
+If a filter can't use the supplied value, Orchid skips that filter. For example, `?filter[name][]=desk` supplies
+a list to `Like`, so the query runs without a name condition. Other filters still apply. If one bound is a list,
+Orchid skips the entire range. Supply dates as strings or `DateTimeInterface` instances.
+
+To reject invalid requests or enforce rules such as a minimum price, validate the input before calling `filter()`.
+
+```php
+$request->validate([
+    'filter.name' => ['string'],
+    'filter.price.min' => ['numeric', 'min:0'],
+]);
+
+return Product::filter()->paginate();
+```
+
+Keep authorization constraints on the query itself. Request filters are optional.
 
 ### Related columns and JSON
 
@@ -228,10 +244,7 @@ class AtLeast extends ColumnFilter
 {
     protected function apply(Builder $query, string $column): void
     {
-        $value = filter_var($this->getHttpValue(), FILTER_VALIDATE_INT);
-        abort_if($value === false, 400, 'Expected an integer.');
-
-        $query->where($column, '>=', $value);
+        $query->where($column, '>=', $this->getHttpValue());
     }
 }
 ```
@@ -242,6 +255,10 @@ another input.
 
 ### Upgrading
 
+- Built-in column filters now skip unsupported input instead of returning HTTP 400. Validate requests in your
+  application if clients depend on an error response. Send dates as strings instead of JSON numbers.
+- If a custom filter used the protected `ColumnFilter::bounds()` or `dateValue()` helpers, read the input with
+  `getHttpValue()` and handle the range or date in your filter.
 - Rename `isApply()` to `shouldApply()` in overrides and callers. Keep `parameters()` on query filters. On column
   filters, any keys you declare are an additional condition. The column value must also be non-null.
 - Move custom column conditions from `run()` or `applyToColumn()` callbacks into `apply()`. Use the supplied `$column`

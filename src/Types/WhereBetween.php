@@ -10,16 +10,17 @@ use Orchid\Filters\ColumnFilter;
 
 class WhereBetween extends ColumnFilter
 {
-    protected function apply(Builder $query, string $column): void
+    public function shouldApply(): bool
     {
         $values = Arr::wrap($this->getHttpValue());
 
-        abort_unless(
-            count($values) === 2 && Arr::every($values, fn (mixed $value) => is_scalar($value)),
-            400,
-            'Expected two bounds.'
-        );
+        return parent::shouldApply()
+            && count($values) === 2
+            && Arr::every($values, fn (mixed $value) => is_scalar($value));
+    }
 
-        $query->whereBetween($column, $values);
+    protected function apply(Builder $query, string $column): void
+    {
+        $query->whereBetween($column, Arr::wrap($this->getHttpValue()));
     }
 }

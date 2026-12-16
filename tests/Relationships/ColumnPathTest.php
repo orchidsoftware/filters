@@ -140,6 +140,13 @@ class ColumnPathTest extends TestCase
         $this->assertSame(['Amy'], $names->all());
     }
 
+    public function testAnUnsupportedValueDoesNotRequireTheRelationship(): void
+    {
+        request()->replace(['filter' => ['profile.city' => ['Lyon']]]);
+
+        $this->assertSame(['Amy', 'Max', 'Zoe'], SelectorTestUser::filter()->orderBy('name')->pluck('name')->all());
+    }
+
     public function testEmptyRangesIncludeUsersWithoutRelatedRows(): void
     {
         request()->replace(['filter' => [

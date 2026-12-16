@@ -8,7 +8,6 @@ use Orchestra\Testbench\TestCase;
 use Orchid\Filters\Tests\Fixtures\FilteredPost;
 use Orchid\Filters\Types\Where;
 use PHPUnit\Framework\Attributes\TestWith;
-use Symfony\Component\HttpKernel\Exception\HttpException;
 
 class ColumnFilterTest extends TestCase
 {
@@ -92,16 +91,27 @@ class ColumnFilterTest extends TestCase
     #[TestWith(['summary', ['unexpected']])]
     #[TestWith(['created_at', ['2026-01-15']])]
     #[TestWith(['published_at', ['start' => ['unexpected']]])]
-    public function testInvalidFilterValuesAreRejected(string $column, mixed $value): void
+    #[TestWith(['score', ['min' => [10], 'max' => 20]])]
+    #[TestWith(['published_at', ['start' => ['invalid'], 'end' => '2026-01-15']])]
+    #[TestWith(['status', ['draft', ['published']]])]
+    public function testUnsupportedInputSkipsOnlyThatFilter(string $column, mixed $value): void
     {
         request()->replace(['filter' => [$column => $value]]);
 
-        try {
-            FilteredPost::filter();
-            $this->fail('Expected an invalid filter value to be rejected.');
-        } catch (HttpException $exception) {
-            $this->assertSame(400, $exception->getStatusCode());
-        }
+        $query = FilteredPost::query()->where('published', true)->filter();
+
+        $this->assertSame('select * from "posts" where "published" = ?', $query->toSql());
+        $this->assertSame([true], $query->getBindings());
+    }
+
+    public function testAnUnsupportedSearchTermDoesNotDiscardOtherFilters(): void
+    {
+        request()->replace(['filter' => ['title' => ['invalid'], 'author_id' => 42]]);
+
+        $query = FilteredPost::filter();
+
+        $this->assertSame('select * from "posts" where "author_id" = ?', $query->toSql());
+        $this->assertSame([42], $query->getBindings());
     }
 
     public function testWhereInAcceptsASingleNumericValue(): void
