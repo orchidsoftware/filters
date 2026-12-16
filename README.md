@@ -19,7 +19,7 @@ without the Orchid admin panel.
 
 ## Installation
 
-Requires PHP 8.3 or later and Laravel 12.4+ or 13.47+.
+Requires PHP 8.3 or later and Laravel 12.77+ or 13.47+.
 
 To try the development branch before the first release, add the Git repository to your application and install
 `dev-main`.

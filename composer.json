@@ -4,10 +4,10 @@
     "license": "MIT",
     "require": {
         "php": "^8.3",
-        "laravel/framework": "^12.4 || ^13.47"
+        "laravel/framework": "^12.77 || ^13.47"
     },
     "require-dev": {
-        "cosmira/soda": "^2.3",
+        "cosmira/soda": "^3.0",
         "infection/infection": "^0.35.16",
         "larastan/larastan": "^3.14",
         "laravel/pint": "^1.14",
