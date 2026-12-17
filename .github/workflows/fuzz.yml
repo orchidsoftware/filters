@@ -1,0 +1,23 @@
+name: Fuzz
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  php-fuzzer:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          coverage: none
+
+      - name: Install dependencies
+        run: composer install --prefer-dist --no-interaction --no-progress
+
+      - name: Fuzz the filter pipeline
+        run: vendor/bin/php-fuzzer fuzz fuzz/target.php fuzz/corpus --max-runs 20000 --rss-limit-mb 1024

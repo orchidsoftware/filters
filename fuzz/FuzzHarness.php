@@ -1,0 +1,302 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Fuzz;
+
+use Error;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Orchestra\Testbench\Foundation\Application;
+use Orchid\Filters\HttpFilter;
+use Orchid\Filters\Types\Like;
+use Orchid\Filters\Types\Range;
+use Orchid\Filters\Types\Where;
+use Symfony\Component\HttpFoundation\Request as SymfonyRequest;
+
+/**
+ * Fuzzing harness for the filter pipeline.
+ *
+ * Every iteration treats the raw query string as hostile user input and runs it
+ * through a real SQLite database. Only HttpException (the 400 abort from
+ * sanitize) is expected; QueryException, TypeError, ErrorException from
+ * warnings and LogicException are reported as fuzzer crashes.
+ */
+class FuzzHarness
+{
+    private const int SCENARIO_COUNT = 7;
+
+    /**
+     * Titles seeded into the posts table. The LIKE oracle compares query
+     * results against this list.
+     *
+     * @var list<string>
+     */
+    private const array TITLES = [
+        'Alpha',
+        'Alpha Beta',
+        "O'Reilly %_ C:\\Books \"q\"",
+        "Alpha\x00Beta",
+        'Привет мир',
+        'zzz',
+    ];
+
+    public static function boot(): self
+    {
+        $app = Application::create(options: [
+            'load_environment_variables' => false,
+        ]);
+        $app->boot();
+
+        $config = $app['config'];
+        $config->set('database.default', 'testing');
+        $config->set('database.connections.testing', [
+            'driver'                  => 'sqlite',
+            'database'                => ':memory:',
+            'prefix'                  => '',
+            'foreign_key_constraints' => false,
+        ]);
+
+        self::migrate();
+        self::seed();
+
+        return new self;
+    }
+
+    public function run(string $input): void
+    {
+        $scenario = $input === '' ? 0 : (ord($input[0]) - 48) % self::SCENARIO_COUNT;
+
+        $request = Request::create('/fuzz', SymfonyRequest::METHOD_GET, self::parseQuery(substr($input, 1)));
+        app()->instance('request', $request);
+
+        $filter = new HttpFilter($request);
+        $filter->isSortedBy('title');
+        $filter->sortDirection('title');
+        $filter->filterValue('title');
+        $filter->includes(new FuzzPost);
+
+        $probe = $request->input('probe');
+        if (is_string($probe)) {
+            HttpFilter::sanitize($probe);
+        }
+
+        $query = match ($scenario) {
+            0 => FuzzPost::filter(),
+            1 => FuzzPost::filterOnly(filterableBy: [
+                'title'              => Like::class,
+                'score'              => Range::class,
+                'metadata'           => Where::class,
+                'metadata->ru->name' => Like::class,
+            ], sortableBy: ['title', 'metadata->items->1']),
+            2       => FuzzUser::filter(),
+            3       => FuzzProfile::filter(),
+            4       => FuzzUser::filter([FuzzNameFilter::class]),
+            5       => (new FuzzSanitizingHttpFilter($request))->build(FuzzPost::query()),
+            default => null,
+        };
+
+        if ($query === null) {
+            FuzzProfile::query()->firstOrFail()->loadIncludes();
+
+            return;
+        }
+
+        $rows = $query->get();
+
+        if ($scenario === 0) {
+            $this->assertLikeMatches($request, $rows);
+        }
+    }
+
+    /**
+     * @return array<array-key, mixed>
+     */
+    private static function parseQuery(string $queryString): array
+    {
+        $params = [];
+
+        if ($queryString === '') {
+            return $params;
+        }
+
+        $previous = set_error_handler(static function (): bool {
+            // PHP-core query-string parsing limits are not part of the library contract.
+            return true;
+        });
+
+        try {
+            parse_str($queryString, $params);
+        } finally {
+            set_error_handler($previous);
+        }
+
+        return $params;
+    }
+
+    /**
+     * A LIKE search must return exactly the rows containing the term, even
+     * when the term holds null bytes, quotes or unicode.
+     *
+     * @param iterable<int, FuzzPost> $rows
+     */
+    private function assertLikeMatches(Request $request, iterable $rows): void
+    {
+        $needle = $request->input('filter.title');
+
+        // Wildcards and escapes legitimately alter matching, so only plain
+        // substrings are compared against the seeded titles. Null bytes are
+        // skipped: their silent truncation is a known bug covered by
+        // PostEndpointTest::testSearchCannotSilentlyTruncateTheTermAtANullByte
+        // and would otherwise dominate the crash budget here.
+        if (! is_string($needle) || $needle === ''
+            || strpbrk($needle, '%_\\') !== false || str_contains($needle, "\x00")) {
+            return;
+        }
+
+        $returned = [];
+
+        foreach ($rows as $row) {
+            $title = (string) $row->title;
+            $returned[] = $title;
+
+            if (! self::asciiContains($title, $needle)) {
+                throw new Error(sprintf(
+                    'LIKE leak: row [%s] matched search [%s] though it does not contain the term.',
+                    addcslashes($title, "\0..\37"),
+                    addcslashes($needle, "\0..\37"),
+                ));
+            }
+        }
+
+        foreach (self::TITLES as $title) {
+            if (self::asciiContains($title, $needle) && ! in_array($title, $returned, true)) {
+                throw new Error(sprintf(
+                    'LIKE gap: row [%s] contains the search term [%s] but was not returned.',
+                    addcslashes($title, "\0..\37"),
+                    addcslashes($needle, "\0..\37"),
+                ));
+            }
+        }
+    }
+
+    private static function asciiContains(string $haystack, string $needle): bool
+    {
+        return str_contains(self::asciiLower($haystack), self::asciiLower($needle));
+    }
+
+    /**
+     * SQLite LIKE folds ASCII case only, mirror that exactly.
+     */
+    private static function asciiLower(string $value): string
+    {
+        return strtr($value, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz');
+    }
+
+    private static function migrate(): void
+    {
+        Schema::create('users', function ($table): void {
+            $table->id();
+            $table->string('name');
+            $table->string('email');
+        });
+
+        Schema::create('posts', function ($table): void {
+            $table->id();
+            $table->string('title');
+            $table->string('status');
+            $table->boolean('featured');
+            $table->integer('score')->nullable();
+            $table->timestamp('published_at')->nullable();
+            $table->timestamp('created_at')->nullable();
+            $table->text('metadata')->nullable();
+            $table->integer('author_id')->nullable();
+        });
+
+        Schema::create('profiles', function ($table): void {
+            $table->id();
+            $table->integer('user_id')->nullable();
+            $table->string('city');
+            $table->integer('parent_id')->nullable();
+        });
+    }
+
+    private static function seed(): void
+    {
+        DB::table('users')->insert([
+            ['id' => 1, 'name' => 'Alpha User', 'email' => 'alpha@example.com'],
+            ['id' => 2, 'name' => 'Beta User', 'email' => 'beta@example.com'],
+            ['id' => 3, 'name' => 'Gamma User', 'email' => 'gamma@example.com'],
+        ]);
+
+        DB::table('posts')->insert([
+            [
+                'title'        => 'Alpha',
+                'status'       => 'public',
+                'featured'     => 1,
+                'score'        => 10,
+                'published_at' => '2026-01-31 23:59:59',
+                'created_at'   => '2026-01-01 10:00:00',
+                'metadata'     => '{"ru":{"name":"Alpha RU"},"items":["first","second"],"01":"lead"}',
+                'author_id'    => 1,
+            ],
+            [
+                'title'        => 'Alpha Beta',
+                'status'       => 'draft',
+                'featured'     => 0,
+                'score'        => 5,
+                'published_at' => '2026-02-01 00:00:00',
+                'created_at'   => '2026-01-15 10:00:00',
+                'metadata'     => '{"ru":{"name":"Beta RU"},"items":[]}',
+                'author_id'    => 1,
+            ],
+            [
+                'title'        => "O'Reilly %_ C:\\Books \"q\"",
+                'status'       => 'public',
+                'featured'     => 0,
+                'score'        => null,
+                'published_at' => null,
+                'created_at'   => '2026-02-28 10:00:00',
+                'metadata'     => null,
+                'author_id'    => 2,
+            ],
+            [
+                'title'        => "Alpha\x00Beta",
+                'status'       => 'secret',
+                'featured'     => 1,
+                'score'        => 0,
+                'published_at' => '2026-01-31 00:00:00',
+                'created_at'   => '2026-01-31 10:00:00',
+                'metadata'     => '{"ru":{"name":"NUL RU"},"items":["only"]}',
+                'author_id'    => 2,
+            ],
+            [
+                'title'        => 'Привет мир',
+                'status'       => 'public',
+                'featured'     => 0,
+                'score'        => -3,
+                'published_at' => null,
+                'created_at'   => '2026-03-01 10:00:00',
+                'metadata'     => '{"ru":{"name":"Привет RU"},"items":[0,1,2]}',
+                'author_id'    => 3,
+            ],
+            [
+                'title'        => 'zzz',
+                'status'       => 'draft',
+                'featured'     => 1,
+                'score'        => 100,
+                'published_at' => '2026-06-30 12:00:00',
+                'created_at'   => '2026-06-30 12:00:00',
+                'metadata'     => '{"ru":{"name":"Zed"},"items":[7,8,9]}',
+                'author_id'    => 3,
+            ],
+        ]);
+
+        DB::table('profiles')->insert([
+            ['id' => 1, 'user_id' => 1, 'city' => 'Berlin', 'parent_id' => null],
+            ['id' => 2, 'user_id' => 2, 'city' => 'Alaska', 'parent_id' => 1],
+            ['id' => 3, 'user_id' => 3, 'city' => 'berlin', 'parent_id' => 2],
+        ]);
+    }
+}

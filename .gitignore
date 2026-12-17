@@ -3,3 +3,6 @@
 /.phpunit.cache/
 /.phpunit.result.cache
 /.idea/
+/crash-*.txt
+/minimized-*.txt
+/.phpfuzz-coverage/
