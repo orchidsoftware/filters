@@ -7,35 +7,13 @@ permissions:
 
 jobs:
   phpunit:
-    name: PHP ${{ matrix.php }} • Laravel ${{ matrix.laravel }} • ${{ matrix.dependencies }}
-    runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
         php: ['8.3', '8.4', '8.5']
         laravel: ['12.*', '13.*']
-        dependencies: ['prefer-stable']
-        include:
-          - php: '8.3'
-            laravel: '12.*'
-            dependencies: 'prefer-lowest'
-          - php: '8.3'
-            laravel: '13.*'
-            dependencies: 'prefer-lowest'
 
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-
-      - uses: shivammathur/setup-php@v2
-        with:
-          php-version: ${{ matrix.php }}
-          extensions: pdo_sqlite
-          coverage: none
-          tools: composer:v2
-
-      - run: >-
-          composer update --with "laravel/framework:${{ matrix.laravel }}"
-          --${{ matrix.dependencies }} --prefer-dist --no-interaction --no-progress
-      - run: composer test
+    uses: orchidsoftware/.github/.github/workflows/phpunit.yml@f3f586c769dc81c51e18f29f51684af6d7a6aad2 # v1
+    with:
+      php: ${{ matrix.php }}
+      laravel: ${{ matrix.laravel }}

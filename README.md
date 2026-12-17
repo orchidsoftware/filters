@@ -2,6 +2,7 @@
 
 [![Tests](https://github.com/orchidsoftware/filters/actions/workflows/tests.yml/badge.svg)](https://github.com/orchidsoftware/filters/actions/workflows/tests.yml)
 [![Quality](https://github.com/orchidsoftware/filters/actions/workflows/quality.yml/badge.svg)](https://github.com/orchidsoftware/filters/actions/workflows/quality.yml)
+[![Coverage](https://raw.githubusercontent.com/orchidsoftware/filters/main/.github/badges/coverage.svg)](https://github.com/orchidsoftware/filters/actions/workflows/coverage.yml)
 
 Let clients filter, sort and include relationships in Eloquent queries. You decide which fields and relationships are
 available.
@@ -276,6 +277,9 @@ composer quality
 
 The tests use SQLite in memory. The quality checks run Pint, PHPStan at level `max` with Larastan, Rector in dry-run
 mode and Soda.
+
+CI tests Laravel 12 and 13 on Linux and Windows with both lowest and stable dependencies.
+The coverage workflow requires at least 95% statement coverage and publishes HTML, Clover and JSON reports.
 
 ### Mutation testing
 
