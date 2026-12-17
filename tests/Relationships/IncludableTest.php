@@ -40,6 +40,22 @@ class IncludableTest extends TestCase
         });
     }
 
+    public function testDeepUnlistedPathsDoNotExpandIntoQueriesOrHideAllowedSiblings(): void
+    {
+        $path = str_repeat('roles.users.', 256).'roles';
+        request()->replace([
+            'filter'  => [$path.'.name' => 'Editor', 'id' => 7],
+            'sort'    => [$path.'.name', '-id'],
+            'include' => $path.',roles',
+        ]);
+
+        $query = IncludableUser::filter();
+
+        $this->assertSame('select * from "users" where "id" = ? order by "id" desc', $query->toSql());
+        $this->assertSame([7], $query->getBindings());
+        $this->assertSame(['roles'], array_keys($query->getEagerLoads()));
+    }
+
     public function testUnlistedPathsCannotInvokeAnApplicationMethodAsARelation(): void
     {
         $user = User::create();

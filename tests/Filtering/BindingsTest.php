@@ -13,6 +13,22 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
 
 class BindingsTest extends TestCase
 {
+    #[TestWith(["title\n"])]
+    #[TestWith(["unknown\r\ntitle"])]
+    #[TestWith(["title\nunknown"])]
+    public function testMultilineKeysCannotSelectAFilterOrSort(string $key): void
+    {
+        $request = Request::create('/posts?'.http_build_query([
+            'filter' => [$key => 'ignored', 'author_id' => 7],
+            'sort'   => [$key, '-metadata'],
+        ]));
+
+        $query = FilteredPost::filter(httpFilter: new HttpFilter($request));
+
+        $this->assertSame('select * from "posts" where "author_id" = ? order by "metadata" desc', $query->toSql());
+        $this->assertSame(['7'], $query->getBindings());
+    }
+
     public function testLongCommaSeparatedListKeepsTheFollowingBindingInPosition(): void
     {
         $statuses = array_map(static fn (int $number) => "status-$number", range(1, 20000));

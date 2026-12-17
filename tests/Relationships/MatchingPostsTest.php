@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use InvalidArgumentException;
 use Orchestra\Testbench\TestCase;
+use Orchid\Filters\Tests\Fixtures\FilteredPost;
 use Orchid\Filters\Tests\Fixtures\FilteredUser;
 use Orchid\Filters\Types\Range;
 use Orchid\Filters\Types\Where;
@@ -44,6 +45,27 @@ class MatchingPostsTest extends TestCase
             ['author_id' => $this->matchingUser, 'status' => 'published', 'score' => 1],
             ['author_id' => $this->matchingUser, 'status' => 'draft', 'score' => 10],
         ]);
+    }
+
+    /** @param list<int> $expected */
+    #[TestWith(['-10', '0', [0, -10]])]
+    #[TestWith(['0', '0', [0]])]
+    #[TestWith(['0', '1', [1, 0]])]
+    public function testScoreRangeAcrossZeroWithAStatusFilterAndDescendingSort(
+        string $from, string $to, array $expected,
+    ): void {
+        DB::table('posts')->insert([
+            ['author_id' => $this->matchingUser, 'status' => 'published', 'score' => -10],
+            ['author_id' => $this->matchingUser, 'status' => 'published', 'score' => 0],
+            ['author_id' => $this->matchingUser, 'status' => 'draft', 'score' => 0],
+        ]);
+
+        request()->replace([
+            'filter' => ['score' => ['from' => $from, 'to' => $to], 'status' => 'published'],
+            'sort'   => '-score',
+        ]);
+
+        $this->assertSame($expected, FilteredPost::filter(sortableBy: ['score'])->pluck('score')->all());
     }
 
     /** @param list<int> $expected */
