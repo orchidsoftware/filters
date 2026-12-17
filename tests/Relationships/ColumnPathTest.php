@@ -17,6 +17,7 @@ use Illuminate\Support\Facades\Schema;
 use LogicException;
 use Orchestra\Testbench\TestCase;
 use Orchid\Filters\Attributes\FilterableBy;
+use Orchid\Filters\Attributes\Includable;
 use Orchid\Filters\Attributes\SortableBy;
 use Orchid\Filters\Filterable;
 use Orchid\Filters\Types\DateRange;
@@ -68,6 +69,27 @@ class ColumnPathTest extends TestCase
             ['id' => 2, 'user_id' => 1, 'city' => 'Paris', 'published' => true, 'score' => 1],
             ['id' => 3, 'user_id' => 2, 'city' => 'Lyon', 'published' => true, 'score' => 5],
         ]);
+    }
+
+    public function testFilterLoadsTwoIndependentRelationships(): void
+    {
+        request()->replace(['include' => 'user,publishedSibling']);
+
+        $profile = SelectorTestProfile::filter()->where('city', 'Berlin')->sole();
+
+        $this->assertTrue($profile->relationLoaded('user'));
+        $this->assertTrue($profile->relationLoaded('publishedSibling'));
+    }
+
+    public function testLoadIncludesFetchesTwoIndependentRelationships(): void
+    {
+        $profile = SelectorTestProfile::where('city', 'Berlin')->sole();
+        request()->replace(['include' => 'user,publishedSibling']);
+
+        $profile->loadIncludes();
+
+        $this->assertTrue($profile->relationLoaded('user'));
+        $this->assertTrue($profile->relationLoaded('publishedSibling'));
     }
 
     public function testReusingTheSameRelatedFilterReadsEachRequestIndependently(): void
@@ -491,6 +513,7 @@ class SelectorTestUser extends Model
     }
 }
 
+#[Includable(['user', 'publishedSibling'])]
 #[SortableBy(['user.name', 'publishedSibling.city'])]
 class SelectorTestProfile extends Model
 {
