@@ -97,6 +97,20 @@ class PostEndpointTest extends TestCase
             ->assertJsonPath('total', 1)->assertJsonPath('data.0.title', 'Alpha');
     }
 
+    public function testSearchCannotSilentlySkipRowsStoredWithANullByte(): void
+    {
+        DB::table('posts')->insert(['title' => "Alpha\x00Beta", 'status' => 'public', 'featured' => false]);
+
+        $response = $this->getJson('/posts?filter[title]=Beta');
+
+        $this->assertContains($response->status(), [200, 400, 422]);
+
+        if ($response->status() === 200) {
+            $response->assertJsonPath('total', 2)
+                ->assertJsonFragment(['title' => "Alpha\x00Beta"]);
+        }
+    }
+
     #[TestWith(['Привет, мир'])]
     #[TestWith(['"quoted phrase"'])]
     #[TestWith(['C:\\Books'])]

@@ -146,10 +146,10 @@ class FuzzHarness
         $needle = $request->input('filter.title');
 
         // Wildcards and escapes legitimately alter matching, so only plain
-        // substrings are compared against the seeded titles. Null bytes are
-        // skipped: their silent truncation is a known bug covered by
-        // PostEndpointTest::testSearchCannotSilentlyTruncateTheTermAtANullByte
-        // and would otherwise dominate the crash budget here.
+        // substrings are compared against the seeded titles. Titles holding a
+        // null byte are skipped: SQLite truncates stored values at it, a known
+        // class covered by
+        // PostEndpointTest::testSearchCannotSilentlySkipRowsStoredWithANullByte.
         if (! is_string($needle) || $needle === ''
             || strpbrk($needle, '%_\\') !== false || str_contains($needle, "\x00")) {
             return;
@@ -171,6 +171,10 @@ class FuzzHarness
         }
 
         foreach (self::TITLES as $title) {
+            if (str_contains($title, "\x00")) {
+                continue;
+            }
+
             if (self::asciiContains($title, $needle) && ! in_array($title, $returned, true)) {
                 throw new Error(sprintf(
                     'LIKE gap: row [%s] contains the search term [%s] but was not returned.',
