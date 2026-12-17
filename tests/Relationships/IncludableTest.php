@@ -39,6 +39,41 @@ class IncludableTest extends TestCase
         });
     }
 
+    public function testFilteringAComputedCountAndMatchingRolesReturnsEachUserOnce(): void
+    {
+        $member = User::create();
+        $member->roles()->attach(Role::create(['name' => 'Editor']));
+        $member->roles()->attach(Role::create(['name' => 'Reviewer']));
+        User::create()->roles()->attach(Role::create(['name' => 'Editor']));
+        $other = User::create();
+        $other->roles()->attach(Role::create(['name' => 'Writer']));
+        $other->roles()->attach(Role::create(['name' => 'Reader']));
+
+        request()->replace(['filter' => ['roles_count' => 2, 'roles.name' => 'Editor,Reviewer']]);
+
+        $query = User::query()->fromSub(User::query()->withCount('roles'), 'users')
+            ->filterOnly(filterableBy: ['roles_count' => Where::class, 'roles.name' => WhereIn::class]);
+
+        $this->assertSame([$member->getKey()], $query->pluck('id')->all());
+    }
+
+    public function testFilteringByJoinedPivotColumnDoesNotMatchAnotherMembership(): void
+    {
+        $editor = Role::create();
+        $reviewer = Role::create();
+        $local = User::create();
+        $remote = User::create();
+        $editor->users()->attach($local, ['location' => 'Paris']);
+        $editor->users()->attach($remote, ['location' => 'Berlin']);
+        $reviewer->users()->attach($remote, ['location' => 'Paris']);
+
+        request()->replace(['filter' => ['role_user.location' => 'Paris']]);
+
+        $users = $editor->users()->filterOnly(filterableBy: ['role_user.location' => Where::class]);
+
+        $this->assertSame([$local->getKey()], $users->pluck('users.id')->all());
+    }
+
     public function testFilteringARelationPreservesAdditionalPivotColumns(): void
     {
         $role = Role::create();
