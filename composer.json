@@ -32,7 +32,7 @@
     },
     "scripts": {
         "test": "phpunit",
-        "fuzz": "php-fuzzer fuzz fuzz/target.php fuzz/corpus",
+        "fuzz": "mkdir -p .fuzz-corpus && cp -n fuzz/corpus/*.txt .fuzz-corpus/ && php-fuzzer fuzz fuzz/target.php .fuzz-corpus",
         "infection": "infection --show-mutations",
         "quality": [
             "pint --test",

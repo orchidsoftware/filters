@@ -6,3 +6,4 @@
 /crash-*.txt
 /minimized-*.txt
 /.phpfuzz-coverage/
+/.fuzz-corpus/

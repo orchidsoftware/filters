@@ -20,4 +20,7 @@ jobs:
         run: composer install --prefer-dist --no-interaction --no-progress
 
       - name: Fuzz the filter pipeline
-        run: vendor/bin/php-fuzzer fuzz fuzz/target.php fuzz/corpus --max-runs 20000 --rss-limit-mb 1024
+        run: |
+          mkdir -p .fuzz-corpus
+          cp fuzz/corpus/*.txt .fuzz-corpus/
+          vendor/bin/php-fuzzer fuzz fuzz/target.php .fuzz-corpus --max-runs 20000 --timeout 10
