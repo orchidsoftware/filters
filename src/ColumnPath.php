@@ -19,17 +19,22 @@ final readonly class ColumnPath
     /**
      * Only dots before the first JSON selector separate relationships.
      */
-    public static function parseRelation(string $selector): ?self
+    public static function parseRelation(string $selector, string $table): ?self
     {
         $column = Str::before($selector, '->');
 
-        if (! str_contains($column, '.')) {
+        $relation = Str::beforeLast($column, '.');
+
+        if ($relation === $column || $relation === $table) {
             return null;
         }
 
-        $relation = Str::beforeLast($column, '.');
-
         return new self($relation, self::normalizeJsonPath(Str::after($selector, $relation.'.')));
+    }
+
+    public static function legacyJsonPath(string $selector): string
+    {
+        return self::normalizeJsonPath(str_replace('.', '->', $selector));
     }
 
     /**

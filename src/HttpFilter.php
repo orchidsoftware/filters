@@ -4,12 +4,8 @@ declare(strict_types=1);
 
 namespace Orchid\Filters;
 
-use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\HasOne;
-use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
@@ -28,13 +24,16 @@ class HttpFilter
      */
     private const string COLUMN_REGEX = '/\A[a-z_][\w-]*(?:->(?:[\w-]+|\[\d+\])(?:\[\d+\])*)*\z/i';
 
-    /**
-     * The request used by both the table helpers and the Eloquent filters.
-     */
-    protected Request $request;
+    /** @var array<string, class-string<QueryFilter>>|null */
+    private ?array $filterableBy = null;
 
-    /** @var array<class-string, array<array-key, string>> */
-    private array $overrides = [];
+    /** @var array<array-key, string>|null */
+    private ?array $sortableBy = null;
+
+    /** @var list<string>|null */
+    private ?array $includable = null;
+
+    protected Request $request;
 
     public function __construct(?Request $request = null)
     {
@@ -56,7 +55,7 @@ class HttpFilter
         $sorts = [];
 
         // Reassigning a key preserves its first position and uses its last direction.
-        foreach ($this->request->collect('sort') as $sort) {
+        foreach ($this->request()->collect('sort') as $sort) {
             if (! is_string($sort)) {
                 continue;
             }
@@ -84,11 +83,9 @@ class HttpFilter
         }
 
         $filter = clone $this;
-        $filter->overrides = Arr::whereNotNull([
-            FilterableBy::class => $filterableBy,
-            SortableBy::class   => $sortableBy,
-            Includable::class   => $includable,
-        ]) + $this->overrides;
+        $filter->filterableBy = $filterableBy ?? $this->filterableBy;
+        $filter->sortableBy = $sortableBy ?? $this->sortableBy;
+        $filter->includable = $includable ?? $this->includable;
 
         return $filter;
     }
@@ -96,15 +93,14 @@ class HttpFilter
     /**
      * @template TModel of Model
      *
-     * @param Builder<TModel> $builder
-     *
-     * @throws BindingResolutionException
+     * @param Builder<TModel>       $builder
+     * @param iterable<QueryFilter> $filters
      *
      * @return Builder<TModel>
      */
-    public function build(Builder $builder): Builder
+    public function build(Builder $builder, iterable $filters = []): Builder
     {
-        $query = $this->addFiltersToQuery($builder);
+        $query = $this->applyFilters($builder, $filters);
         $this->addSortsToQuery($query);
 
         $includes = $this->includes($query->getModel());
@@ -124,36 +120,20 @@ class HttpFilter
      */
     public function includes(Model $model): array
     {
-        $include = $this->request->input('include');
+        $include = $this->request()->input('include');
 
         if (! is_string($include) || $include === '') {
             return [];
         }
 
-        $allowed = $this->allowedValues($model, Includable::class);
+        $allowed = $this->includable
+            ?? Reflector::getClassAttribute($model, Includable::class, ascend: true)->relations
+            ?? [];
 
         $requested = Str::of($include)->explode(',')
             ->map(static fn (string $path) => trim($path));
 
-        return array_values($allowed->intersect($requested)->all());
-    }
-
-    /**
-     * Use the nearest declaration, including an explicitly empty list.
-     *
-     * @param class-string<FilterableBy|SortableBy|Includable> $attribute
-     *
-     * @return Collection<array-key, string>
-     */
-    private function allowedValues(Model $model, string $attribute): Collection
-    {
-        if (isset($this->overrides[$attribute])) {
-            return collect($this->overrides[$attribute]);
-        }
-
-        $instance = Reflector::getClassAttribute($model, $attribute, ascend: true);
-
-        return collect($instance instanceof Includable ? $instance->relations : $instance?->columns);
+        return array_values(array_intersect($allowed, $requested->all()));
     }
 
     /** @throws HttpException */
@@ -165,23 +145,65 @@ class HttpFilter
     }
 
     /**
+     * @param iterable<QueryFilter> $filters
+     *
+     * @return iterable<QueryFilter>
+     */
+    private function filters(Model $model, iterable $filters): iterable
+    {
+        $allowed = $this->filterableBy
+            ?? Reflector::getClassAttribute($model, FilterableBy::class, ascend: true)->columns
+            ?? [];
+
+        foreach ($allowed as $column => $class) {
+            $filter = resolve($class, ['column' => $column]);
+
+            if (! $filter instanceof QueryFilter) {
+                throw new LogicException("Filter [$column] must resolve to a QueryFilter.");
+            }
+
+            yield $filter->forRequest($this->request);
+        }
+
+        yield from $filters;
+    }
+
+    /**
      * @template TModel of Model
      *
-     * @param Builder<TModel> $builder
+     * @param Builder<TModel>       $builder
+     * @param iterable<QueryFilter> $filters
      *
      * @return Builder<TModel>
      */
-    private function addFiltersToQuery(Builder $builder): Builder
+    private function applyFilters(Builder $builder, iterable $filters): Builder
     {
-        $filters = $this->allowedValues($builder->getModel(), FilterableBy::class)
-            ->map(fn (string $filter, string $column) => resolve($filter, ['column' => $column]));
+        $query = $builder;
+        $relations = [];
 
-        if ($filters->isEmpty()) {
-            return $builder;
+        foreach ($this->filters($builder->getModel(), $filters) as $filter) {
+            $path = $filter instanceof ColumnFilter ? $filter->relationPath($query->getModel()) : null;
+
+            if ($path === null) {
+                $query = $filter->filter($query);
+
+                continue;
+            }
+
+            if ($filter->shouldApply()) {
+                $relations[$path->relation][] = [$filter, $path->column];
+            }
         }
 
-        // @phpstan-ignore method.notFound, return.type (Filterable supplies the Eloquent scope.)
-        return $builder->filterOnly($filters, $this->request);
+        foreach ($relations as $relation => $conditions) {
+            $query->whereHas($relation, function (Builder $related) use ($conditions): void {
+                foreach ($conditions as [$filter, $column]) {
+                    $filter->applyRelated($related, $column);
+                }
+            });
+        }
+
+        return $query;
     }
 
     /**
@@ -197,13 +219,11 @@ class HttpFilter
             return;
         }
 
-        $allowed = $this->allowedValues($builder->getModel(), SortableBy::class);
+        $allowed = $this->sortableBy
+            ?? Reflector::getClassAttribute($builder->getModel(), SortableBy::class, ascend: true)->columns
+            ?? [];
 
-        if ($allowed->isEmpty()) {
-            return;
-        }
-
-        [$customSorts, $columns] = $allowed->partition(
+        [$customSorts, $columns] = collect($allowed)->partition(
             static fn (string $sort, int|string $key): bool => is_string($key),
         );
 
@@ -261,7 +281,7 @@ class HttpFilter
 
         if ($column === null) {
             // Older URLs used dots for JSON paths. Never interpret them as undeclared relations.
-            $column = ColumnPath::normalizeJsonPath(str_replace('.', '->', $property));
+            $column = ColumnPath::legacyJsonPath($property);
 
             if (! $columns->containsStrict($column)) {
                 return;
@@ -272,10 +292,10 @@ class HttpFilter
             return;
         }
 
-        $path = ColumnPath::parseRelation($property);
+        $path = ColumnPath::parseRelation($property, $query->getModel()->getTable());
 
         if ($path !== null) {
-            $this->applyRelationSort($query, $path, $direction);
+            RelationSort::apply($query, $path, $direction);
 
             return;
         }
@@ -288,102 +308,36 @@ class HttpFilter
         $query->orderBy($column, $direction);
     }
 
-    /**
-     * @template TModel of Model
-     *
-     * @param Builder<TModel> $query
-     * @param 'asc'|'desc'    $direction
-     */
-    private function applyRelationSort(Builder $query, ColumnPath $path, string $direction): void
+    public function isSortedBy(string $property): bool
     {
-        $name = $path->relation;
-        $relation = $query->getModel()->isRelation($name) ? $query->getRelation($name) : null;
-
-        if (
-            $relation instanceof MorphTo
-            || ! ($relation instanceof HasOne || $relation instanceof BelongsTo)
-        ) {
-            $property = $name.'.'.$path->column;
-
-            throw new LogicException(
-                "Sort [$property] requires a HasOne or BelongsTo relationship or a custom sorter."
-            );
-        }
-
-        $constraints = $relation->getQuery();
-        $related = $relation->getRelationExistenceQuery($relation->getRelated()->newQuery(), $query)
-            ->mergeConstraintsFrom($constraints);
-
-        $this->copyRelationOrder($related, $constraints);
-        $column = $related->qualifyColumn($path->column);
-
-        $query->orderBy($related->select($column)->limit(1), $direction);
+        return $this->sortDirection($property) !== null;
     }
 
-    /**
-     * Use the alias Laravel assigns to self-relations.
-     *
-     * @param Builder<covariant Model> $related
-     * @param Builder<covariant Model> $relation
-     */
-    private function copyRelationOrder(Builder $related, Builder $relation): void
-    {
-        $source = $relation->getQuery();
-
-        if (empty($source->orders)) {
-            return;
-        }
-
-        $from = $source->from;
-        $to = $related->getModel()->getTable();
-        $qualify = is_string($from) && $from !== $to;
-
-        foreach ($source->orders as $order) {
-            if (is_array($order) && is_string($order['column'] ?? null) && $qualify) {
-                $order['column'] = Str::replaceStart($from.'.', $to.'.', $order['column']);
-            }
-
-            $related->getQuery()->orders[] = $order;
-        }
-
-        $related->getQuery()->addBinding($source->getRawBindings()['order'], 'order');
-    }
-
-    /**
-     * Check the named sort. Without a property, check whether the sort list is empty.
-     */
-    public function isSort(?string $property = null): bool
+    /** @return 'asc'|'desc'|null */
+    public function sortDirection(string $property): ?string
     {
         $sorts = $this->requestedSorts();
 
-        return $property === null ? $sorts === [] : isset($sorts[$property]);
-    }
+        if (isset($sorts[$property]) || ! str_contains($property, '->')) {
+            return $sorts[$property] ?? null;
+        }
 
-    /**
-     * Toggle the sort key. Start with ascending order.
-     */
-    public function revertSort(string $property): string
-    {
-        return $this->getSort($property) === 'asc'
-            ? '-'.$property
-            : $property;
-    }
+        $column = ColumnPath::normalizeJsonPath($property);
 
-    /**
-     * Return asc for an explicit ascending sort key and desc otherwise.
-     */
-    public function getSort(string $property): string
-    {
-        return $this->requestedSorts()[$property] ?? 'desc';
+        foreach ($sorts as $key => $direction) {
+            if (ColumnPath::legacyJsonPath((string) $key) === $column) {
+                return $direction;
+            }
+        }
+
+        return null;
     }
 
     /**
      * Read a filter value by key, with dot notation for nested values.
-     *
-     * @return mixed
      */
-    public function getFilter(string $property)
+    public function filterValue(string $property): mixed
     {
-        return Arr::get($this->request->array('filter'), $property);
+        return Arr::get($this->request()->array('filter'), $property);
     }
 }

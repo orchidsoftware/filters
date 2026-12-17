@@ -142,6 +142,7 @@ class ColumnFilterTest extends TestCase
 
     /** @param string|list<string> $statuses */
     #[TestWith(['draft,published'])]
+    #[TestWith(['draft, published'])]
     #[TestWith([['draft', 'published']])]
     public function testWhereInAcceptsBothFormsOfTheStatusList(string|array $statuses): void
     {

@@ -103,6 +103,9 @@ Import the following classes from `Orchid\Filters\Types`. Map each column to a f
 Orchid skips filters that receive an unexpected input format. For example, `Like` ignores `?filter[name][]=desk`
 because it expects a single value. Other filters still apply.
 
+`Like` wraps the search term in `%`. SQL wildcards still apply. For example, `filter[name]=A_y` matches both Amy and Aly.
+`WhereIn` trims spaces around comma-separated values. Pass an array to preserve spaces.
+
 ### Filtering by a range
 
 Pass a single value to `Range` to match an exact price. With `DateRange`, a single date matches the entire
@@ -146,8 +149,39 @@ List each sortable JSON path explicitly. Allowing `metadata` only permits sortin
 accepting `?sort=metadata.weight`, add `metadata->weight` to `#[SortableBy]`. For array indexes, `metadata->scores->0`
 also accepts `?sort=metadata.scores[0]`.
 
-Filtering on a relationship restricts which products match. To return the related records as well, allow the
-relationship and request it with `include`.
+When you filter several columns on the same relationship, one related row must match all the conditions.
+
+```http
+GET /users?filter[posts.status]=published&filter[posts.score]=1&include=posts
+```
+
+This returns users who have a published post with a score of 1. `include=posts` loads all posts for those users,
+including drafts.
+
+### Sorting by a relationship
+
+Use `category.name` to sort by a `BelongsTo` or `HasOne` relationship. For a collection of related records, decide
+which value to sort by. For example, to sort products by their highest review score, register a custom sorter
+with `#[SortableBy(['rating' => HighestRating::class])]`.
+
+```php
+use Illuminate\Database\Eloquent\Builder;
+
+class HighestRating
+{
+    public function __invoke(Builder $query, string $property, string $direction): void
+    {
+        $query->withMax('reviews', 'score')->orderBy('reviews_max_score', $direction);
+    }
+}
+```
+
+Clients can now request `?sort=-rating`. Use a custom sorter for nested or polymorphic relationships and for
+self-relations that use joins.
+
+To display the current sort, call `$filter->sortDirection('price')` on an `Orchid\Filters\HttpFilter` instance.
+It returns `asc`, `desc` or `null` if the column wasn't requested. Use `isSortedBy('price')` to check for either
+direction and `filterValue('price')` to read the submitted filter value.
 
 ## Including relationships
 

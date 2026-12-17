@@ -37,6 +37,24 @@ abstract class ColumnFilter extends QueryFilter
         return parent::shouldApply() && $this->value() !== null;
     }
 
+    /** @internal */
+    public function relationPath(Model $model): ?ColumnPath
+    {
+        $path = ColumnPath::parseRelation($this->column, $model->getTable());
+
+        return $path && $model->isRelation(Str::before($path->relation, '.')) ? $path : null;
+    }
+
+    /**
+     * @internal
+     *
+     * @param Builder<covariant Model> $query
+     */
+    public function applyRelated(Builder $query, string $column): void
+    {
+        $this->apply($query, $query->qualifyColumn($column));
+    }
+
     /**
      * @template TModel of Model
      *
@@ -46,10 +64,9 @@ abstract class ColumnFilter extends QueryFilter
      */
     public function run(Builder $builder): Builder
     {
-        $path = ColumnPath::parseRelation($this->column);
+        $path = $this->relationPath($builder->getModel());
 
-        // A qualified SQL column may also contain a dot.
-        if ($path === null || ! $builder->getModel()->isRelation(Str::before($path->relation, '.'))) {
+        if ($path === null) {
             $this->apply($builder, ColumnPath::normalizeJsonPath($this->column));
 
             return $builder;
@@ -57,7 +74,7 @@ abstract class ColumnFilter extends QueryFilter
 
         return $builder->whereHas(
             $path->relation,
-            fn (Builder $related) => $this->apply($related, $related->qualifyColumn($path->column)),
+            fn (Builder $related) => $this->applyRelated($related, $path->column),
         );
     }
 
