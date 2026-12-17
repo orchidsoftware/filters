@@ -16,6 +16,30 @@ use RuntimeException;
 
 class HttpFilterTest extends TestCase
 {
+    public function testMalformedFilterContainerDoesNotDisableValidSorting(): void
+    {
+        $request = Request::create('/posts?filter=title&sort=-title');
+
+        $query = FilteredPost::filter(httpFilter: new HttpFilter($request));
+
+        $this->assertSame('select * from "posts" order by "title" desc', $query->toSql());
+        $this->assertSame([], $query->getBindings());
+    }
+
+    public function testMixedJsonSortValuesKeepOnlyDeclaredStringKeys(): void
+    {
+        $request = Request::create(
+            '/posts',
+            'POST',
+            server: ['CONTENT_TYPE' => 'application/json'],
+            content: '{"sort":[true,false,1,null,["title"],"-title"]}',
+        );
+
+        $query = FilteredPost::filterOnly(request: $request, sortableBy: ['1', 'title']);
+
+        $this->assertSame('select * from "posts" order by "title" desc', $query->toSql());
+    }
+
     public function testBuildUsesTheInjectedRequestForExplicitFilters(): void
     {
         request()->replace(['filter' => ['title' => 'desk']]);

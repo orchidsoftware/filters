@@ -35,6 +35,41 @@ class FolderTest extends TestCase
         });
     }
 
+    public function testDeepPartialSearchDoesNotMatchAShallowerAncestor(): void
+    {
+        $root = Folder::create(['name' => 'Workspace']);
+        $parent = $root;
+        foreach (['Europe', 'Paris', 'Finance', 'Invoices'] as $name) {
+            $parent = Folder::create(['name' => $name, 'parent_id' => $parent->getKey()]);
+        }
+
+        $path = 'parent.parent.parent.parent.name';
+        request()->replace(['filter' => [$path => 'space']]);
+
+        $query = Folder::filterOnly(filterableBy: [$path => Like::class]);
+
+        $this->assertSame(['Invoices'], $query->pluck('name')->all());
+    }
+
+    public function testNestedIncludeAndIndependentMorphIncludeLoadTogether(): void
+    {
+        [$root] = $this->createSubjectsWithNotes();
+        $parent = Folder::create(['name' => 'Reports', 'parent_id' => $root->getKey()]);
+        $child = Folder::create(['name' => 'May', 'parent_id' => $parent->getKey()]);
+        $child->notes()->create(['body' => 'Review']);
+
+        request()->replace(['include' => 'parent.parent,notes,notes.subject']);
+
+        $result = Folder::filterOnly(includable: ['parent.parent', 'notes'])->whereKey($child->getKey())->sole();
+
+        $this->assertTrue($result->relationLoaded('parent'));
+        $this->assertNotNull($result->parent);
+        $this->assertTrue($result->parent->relationLoaded('parent'));
+        $this->assertTrue($root->is($result->parent->parent));
+        $this->assertTrue($result->relationLoaded('notes'));
+        $this->assertFalse($result->notes->sole()->relationLoaded('subject'));
+    }
+
     public function testTheSameRelationCanBeFilteredAtTwoDepths(): void
     {
         foreach (['Work', 'Home'] as $root) {

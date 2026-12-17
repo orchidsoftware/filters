@@ -37,6 +37,23 @@ class IncludableTest extends TestCase
         });
     }
 
+    public function testMatchingOneRoleByIdStillIncludesAllRolesOfTheSelectedUser(): void
+    {
+        $editor = Role::create();
+        $reviewer = Role::create(['name' => 'Reviewer']);
+        $member = User::create();
+        $member->roles()->attach([$editor->getKey(), $reviewer->getKey()]);
+        User::create()->roles()->attach($reviewer);
+
+        request()->replace(['filter' => ['roles.id' => $editor->getKey()], 'include' => 'roles']);
+
+        $result = IncludableUser::filter(filterableBy: ['roles.id' => Where::class])->sole();
+
+        $this->assertSame($member->getKey(), $result->getKey());
+        $this->assertTrue($result->relationLoaded('roles'));
+        $this->assertEqualsCanonicalizing([$editor->getKey(), $reviewer->getKey()], $result->roles->modelKeys());
+    }
+
     public function testRequestedFieldsCannotWidenTheColumnsOfAPreloadedRelation(): void
     {
         $user = User::create();
