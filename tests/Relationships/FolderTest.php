@@ -39,6 +39,27 @@ class FolderTest extends TestCase
         });
     }
 
+    public function testSortingByParentKeepsTheNoteCountAndOnlyTheSelectedFolderColumns(): void
+    {
+        $work = Folder::create(['name' => 'Work']);
+        $home = Folder::create(['name' => 'Home']);
+        $report = Folder::create(['name' => 'Report', 'parent_id' => $work->getKey()]);
+        Folder::create(['name' => 'Letters', 'parent_id' => $home->getKey()]);
+        $report->notes()->create(['body' => 'Review']);
+        $report->notes()->create(['body' => 'Sign']);
+
+        request()->replace(['sort' => 'parent.name']);
+
+        $folders = Folder::query()->whereNotNull('parent_id')
+            ->select('name')->withCount('notes')
+            ->filterOnly(sortableBy: ['parent.name'])->get();
+
+        $this->assertSame([
+            ['name' => 'Letters', 'notes_count' => 0],
+            ['name' => 'Report', 'notes_count' => 2],
+        ], $folders->toArray());
+    }
+
     public function testSecondParentSortBreaksTiesWithoutChangingTheFirstPriority(): void
     {
         foreach (['Sales', 'Accounts', 'Sales'] as $index => $name) {
