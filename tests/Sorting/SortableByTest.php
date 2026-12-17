@@ -13,6 +13,7 @@ use Orchestra\Testbench\TestCase;
 use Orchid\Filters\Attributes\SortableBy;
 use Orchid\Filters\Filterable;
 use Orchid\Filters\HttpFilter;
+use Orchid\Filters\Types\Where;
 use PHPUnit\Framework\Attributes\TestWith;
 
 class SortableByTest extends TestCase
@@ -53,6 +54,29 @@ class SortableByTest extends TestCase
                 ]),
             ],
         ]);
+    }
+
+    #[TestWith(['name'])]
+    #[TestWith(['sortable_test_rows.name'])]
+    public function testFilteringTheBaseModelWhenACustomSortJoinsAnIdenticallyNamedColumn(string $column): void
+    {
+        Schema::create('sortable_test_profiles', function (Blueprint $table): void {
+            $table->foreignId('row_id');
+            $table->string('name');
+            $table->string('city');
+        });
+
+        $rows = SortableTestRow::query()->pluck('id', 'name');
+        DB::table('sortable_test_profiles')->insert([
+            ['row_id' => $rows['Beta'], 'name' => 'Alpha', 'city' => 'Oslo'],
+            ['row_id' => $rows['Alpha'], 'name' => 'Beta', 'city' => 'Riga'],
+        ]);
+
+        request()->replace(['filter' => [$column => 'Alpha'], 'sort' => 'profile.city']);
+
+        $query = ProfileSortableTestRow::filter(filterableBy: [$column => Where::class]);
+
+        $this->assertSame(['Riga'], $query->pluck('sortable_test_profiles.city')->all());
     }
 
     public function testLazyChunksKeepTheRequestedOrder(): void
