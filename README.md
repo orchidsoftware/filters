@@ -20,18 +20,9 @@ without the Orchid admin panel.
 
 ## Installation
 
-Requires PHP 8.3 or later and Laravel 12.77+ or 13.47+.
-
-To try the development branch before the first release, add the Git repository to your application and install
-`dev-main`.
-
 ```sh
-composer config repositories.orchid-filters vcs https://github.com/orchidsoftware/filters
-composer require orchid/filters:dev-main
+composer require orchid/filters
 ```
-
-If your version of Orchid Platform already ships the `Orchid\Filters` namespace, use its built-in filters until
-Platform switches to the standalone package.
 
 ## Getting started
 
@@ -92,6 +83,8 @@ public function index()
 Undeclared paths are ignored. Each list is inherited independently from the nearest parent that declares it. An empty
 attribute such as `#[Includable([])]` disables the inherited list.
 
+Keep authorization constraints on the query itself. Request filters are optional.
+
 ## Column filters
 
 Import the following classes from `Orchid\Filters\Types`. Map each column to a filter in `#[FilterableBy]`.
@@ -105,6 +98,9 @@ Import the following classes from `Orchid\Filters\Types`. Map each column to a f
 | `WhereDate` | `filter[created_at]=2026-01-15` | Calendar date |
 | `DateRange` | `filter[created_at][to]=2026-01-31` | Dates up to and including January 31 |
 
+Orchid skips filters that receive an unexpected input format. For example, `Like` ignores `?filter[name][]=desk`
+because it expects a single value. Other filters still apply.
+
 ### Filtering by a range
 
 Use `from` and `to` for both numbers and dates. Each bound is inclusive. You may omit either one.
@@ -115,27 +111,7 @@ GET /products?filter[price][to]=50
 GET /products?filter[price][from]=10&filter[price][to]=50
 ```
 
-Zero is a valid bound. If both bounds are missing or blank, Orchid skips the filter.
-
-### Validating filter input
-
-Orchid skips a filter when the input has the wrong shape. For example, `?filter[name][]=desk` passes a list
-to `Like`, which expects a single value. Other filters still apply.
-
-Use a flat list for `WhereIn`. If either range bound is a list, Orchid skips the entire range.
-
-To reject invalid requests or enforce rules such as a minimum price, validate the input before calling `filter()`.
-
-```php
-$request->validate([
-    'filter.name' => ['string'],
-    'filter.price.from' => ['numeric', 'min:0'],
-]);
-
-return Product::filter()->paginate();
-```
-
-Keep authorization constraints on the query itself. Request filters are optional.
+Zero is a valid bound. Orchid skips the range if both bounds are blank or missing, or if either is a list.
 
 ### Related columns and JSON
 
@@ -288,53 +264,6 @@ With `#[FilterableBy(['status' => Statuses::class])]`, `input()` returns the str
 
 Override `value()` only to change how a filter interprets its input. Returning `null` skips the filter.
 An empty list passed to `WhereIn` matches no rows.
-
-### Upgrading
-
-Update your filter declarations, forms and saved URLs together. Requests that only use the old keys no longer
-apply a range.
-
-| Previous filter | Previous input | New filter | New input |
-| --- | --- | --- | --- |
-| `WhereMinMax` | `[min]`, `[max]` | `Range` | `[from]`, `[to]` |
-| `WhereBetween` | `[]`, `[]` in order | `Range` | `[from]`, `[to]` |
-| `WhereDateBetween` | `[start]`, `[end]` | `DateRange` | `[from]`, `[to]` |
-
-- Replace calls to `getHttpValue()` with `value()`. Move custom request lookups to `input()` and custom
-  transformations to `value()`. List and range filters return a collection or `null`. Use `WhereDate` for date objects.
-- Built-in column filters now skip unsupported input instead of returning HTTP 400. Validate requests in your
-  application if clients depend on an error response.
-- Rename `isApply()` to `shouldApply()` in overrides and callers. Keep `parameters()` on query filters. On column
-  filters, any keys you declare are an additional condition. The column value must also be non-null.
-- Move custom column conditions from `run()` or `applyToColumn()` callbacks into `apply()`. Use the supplied `$column`
-  and modify `$query` in place. Replace calls to `applyRange()` with explicit comparisons and return `null` from
-  `value()` for empty ranges.
-- Replace `ILike` with `Like`. Laravel's `whereLike()` already uses `ILIKE` on PostgreSQL. Existing URLs stay the same.
-
-## Development
-
-```sh
-composer install
-composer test
-composer quality
-```
-
-The tests use SQLite in memory. The quality checks run Pint, PHPStan at level `max` with Larastan, Rector in dry-run
-mode and Soda.
-
-CI tests Laravel 12 and 13 on Linux and Windows with both lowest and stable dependencies.
-The coverage workflow requires at least 95% statement coverage and publishes HTML, Clover and JSON reports.
-
-### Mutation testing
-
-With PCOV or Xdebug enabled, run:
-
-```sh
-composer infection
-```
-
-Infection runs PHPUnit and PHPStan against mutations in `src`. CI requires a mutation score (MSI) of at least 95% with
-no timeouts.
 
 ## License
 
