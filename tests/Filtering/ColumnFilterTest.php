@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Orchid\Filters\Tests\Filtering;
 
+use DateTimeImmutable;
 use Orchestra\Testbench\TestCase;
 use Orchid\Filters\Tests\Fixtures\FilteredPost;
+use Orchid\Filters\Types\Like;
 use Orchid\Filters\Types\Where;
 use PHPUnit\Framework\Attributes\TestWith;
 
@@ -29,6 +31,32 @@ class ColumnFilterTest extends TestCase
 
         request()->replace(['by_author' => 1, 'filter' => ['author_id' => 0]]);
         $this->assertSame([0], FilteredPost::filterOnly([$filter])->getBindings());
+    }
+
+    public function testAReusedFilterReflectsTheCurrentInput(): void
+    {
+        $filter = new Like('title');
+
+        $this->assertFalse($filter->shouldApply());
+
+        request()->replace(['filter' => ['title' => '0']]);
+
+        $this->assertTrue($filter->shouldApply());
+        $this->assertSame(['%0%'], FilteredPost::filterOnly([$filter])->getBindings());
+
+        request()->replace(['filter' => ['title' => ['unexpected']]]);
+
+        $this->assertFalse($filter->shouldApply());
+    }
+
+    public function testDateFiltersAcceptDateObjectsAndScalarInput(): void
+    {
+        request()->replace(['filter' => [
+            'created_at'   => new DateTimeImmutable('2026-01-15 12:00'),
+            'published_at' => ['start' => 20260101, 'end' => new DateTimeImmutable('2026-01-31')],
+        ]]);
+
+        $this->assertSame(['2026-01-15', '20260101', '2026-01-31'], FilteredPost::filter()->getBindings());
     }
 
     public function testLikeMatchesPartOfTheTitle(): void

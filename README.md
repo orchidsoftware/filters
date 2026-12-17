@@ -108,9 +108,11 @@ Import the following classes from `Orchid\Filters\Types`. Map each column to a f
 
 ### Validating filter input
 
-If a filter can't use the supplied value, Orchid skips that filter. For example, `?filter[name][]=desk` supplies
-a list to `Like`, so the query runs without a name condition. Other filters still apply. If one bound is a list,
-Orchid skips the entire range. Supply dates as strings or `DateTimeInterface` instances.
+Orchid skips a filter when the input has the wrong shape. For example, `?filter[name][]=desk` passes a list
+to `Like`, which expects a single value. Other filters still apply.
+
+Use a flat list for `WhereIn` and exactly two values for `WhereBetween`. If either bound is a list, Orchid skips
+the entire range.
 
 To reject invalid requests or enforce rules such as a minimum price, validate the input before calling `filter()`.
 
@@ -257,9 +259,7 @@ another input.
 ### Upgrading
 
 - Built-in column filters now skip unsupported input instead of returning HTTP 400. Validate requests in your
-  application if clients depend on an error response. Send dates as strings instead of JSON numbers.
-- If a custom filter used the protected `ColumnFilter::bounds()` or `dateValue()` helpers, read the input with
-  `getHttpValue()` and handle the range or date in your filter.
+  application if clients depend on an error response.
 - Rename `isApply()` to `shouldApply()` in overrides and callers. Keep `parameters()` on query filters. On column
   filters, any keys you declare are an additional condition. The column value must also be non-null.
 - Move custom column conditions from `run()` or `applyToColumn()` callbacks into `apply()`. Use the supplied `$column`

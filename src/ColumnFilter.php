@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Orchid\Filters;
 
+use DateTimeInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Arr;
@@ -52,4 +53,28 @@ abstract class ColumnFilter extends QueryFilter
 
     /** @param Builder<covariant Model> $query */
     abstract protected function apply(Builder $query, string $column): void;
+
+    /** @return array<string, mixed> */
+    protected function bounds(string $from, string $to): array
+    {
+        $value = Arr::wrap($this->getHttpValue());
+
+        $bounds = [
+            '>=' => $value[$from] ?? null,
+            '<=' => $value[$to] ?? null,
+        ];
+
+        return array_filter($bounds, is_array(...))
+            ? []
+            : array_filter($bounds, filled(...));
+    }
+
+    protected static function dateValue(mixed $value): string|DateTimeInterface|null
+    {
+        if ($value instanceof DateTimeInterface) {
+            return $value;
+        }
+
+        return is_scalar($value) ? (string) $value : null;
+    }
 }
