@@ -8,7 +8,9 @@ use DateTimeInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
+use Stringable;
 
 abstract class ColumnFilter extends QueryFilter
 {
@@ -17,14 +19,22 @@ abstract class ColumnFilter extends QueryFilter
         parent::__construct();
     }
 
-    public function getHttpValue(): mixed
+    protected function input(): mixed
     {
         return Arr::get($this->request->array('filter'), $this->column);
     }
 
+    /** @return scalar|Stringable|Collection<array-key, mixed>|null */
+    public function value(): mixed
+    {
+        $value = $this->input();
+
+        return is_scalar($value) || ($value instanceof Stringable && ! is_iterable($value)) ? $value : null;
+    }
+
     public function shouldApply(): bool
     {
-        return parent::shouldApply() && $this->getHttpValue() !== null;
+        return parent::shouldApply() && $this->value() !== null;
     }
 
     /**
@@ -54,30 +64,12 @@ abstract class ColumnFilter extends QueryFilter
     /** @param Builder<covariant Model> $query */
     abstract protected function apply(Builder $query, string $column): void;
 
-    /** @return array<string, mixed> */
-    protected function bounds(string $from, string $to): array
-    {
-        $value = $this->getHttpValue();
-        abort_unless(is_array($value), 400, 'Expected a range.');
-
-        $bounds = [
-            '>=' => $value[$from] ?? null,
-            '<=' => $value[$to] ?? null,
-        ];
-
-        abort_if(array_filter($bounds, is_array(...)) !== [], 400, 'Expected one value per bound.');
-
-        return array_filter($bounds, filled(...));
-    }
-
-    protected static function dateValue(mixed $value): string|DateTimeInterface
+    protected static function dateValue(mixed $value): ?string
     {
         if ($value instanceof DateTimeInterface) {
-            return $value;
+            return $value->format('Y-m-d');
         }
 
-        abort_unless(is_scalar($value), 400, 'Expected a date.');
-
-        return (string) $value;
+        return is_scalar($value) ? (string) $value : null;
     }
 }

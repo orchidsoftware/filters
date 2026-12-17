@@ -11,16 +11,17 @@ use Orchid\Filters\ColumnFilter;
 
 class WhereIn extends ColumnFilter
 {
+    /** @return Collection<array-key, mixed>|null */
+    public function value(): ?Collection
+    {
+        $value = $this->input();
+        $values = is_string($value) ? Str::of($value)->explode(',') : Collection::wrap($value);
+
+        return $value === null || $values->contains(fn (mixed $item) => is_array($item)) ? null : $values;
+    }
+
     protected function apply(Builder $query, string $column): void
     {
-        $value = $this->getHttpValue();
-
-        $values = is_string($value)
-            ? Str::of($value)->explode(',')
-            : Collection::wrap($value);
-
-        abort_if($values->contains(fn (mixed $item) => is_array($item)), 400, 'Expected a flat list.');
-
-        $query->whereIn($column, $values);
+        $query->whereIn($column, $this->value());
     }
 }

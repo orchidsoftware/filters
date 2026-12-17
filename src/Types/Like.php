@@ -11,9 +11,6 @@ class Like extends ColumnFilter
 {
     protected function apply(Builder $query, string $column): void
     {
-        $value = $this->getHttpValue();
-        abort_unless(is_scalar($value) || $value instanceof \Stringable, 400, 'Expected a search term.');
-
-        $query->whereLike($column, '%'.$value.'%');
+        $query->whereLike($column, "%{$this->value()}%");
     }
 }

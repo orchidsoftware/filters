@@ -9,23 +9,28 @@ use Orchestra\Testbench\TestCase;
 use Orchid\Filters\HttpFilter;
 use Orchid\Filters\Tests\Fixtures\FilteredPost;
 use Orchid\Filters\Tests\Fixtures\Role;
-use Orchid\Filters\Types\Like;
 use Orchid\Filters\Types\Where;
-use Symfony\Component\HttpKernel\Exception\HttpException;
+use RuntimeException;
 
 class HttpFilterTest extends TestCase
 {
     public function testFailedFiltersRestoreTheirOriginalRequest(): void
     {
-        $filter = new Like('title');
+        $filter = new class('title') extends Where
+        {
+            public function shouldApply(): bool
+            {
+                throw new RuntimeException('Filter failed.');
+            }
+        };
         $original = $filter->request;
-        $invalid = new Request(['filter' => ['title' => ['invalid']]]);
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('Filter failed.');
 
         try {
-            FilteredPost::filterOnly([$filter], $invalid);
-            $this->fail('Expected an invalid search term to be rejected.');
-        } catch (HttpException $exception) {
-            $this->assertSame(400, $exception->getStatusCode());
+            FilteredPost::filterOnly([$filter], new Request);
+        } finally {
             $this->assertSame($original, $filter->request);
         }
     }
@@ -162,7 +167,7 @@ class HttpFilterTest extends TestCase
         $city = new Where('profile.city');
 
         $this->assertNull($filter->getFilter('profile.city'));
-        $this->assertNull($city->getHttpValue());
+        $this->assertNull($city->value());
     }
 
     public function testFilterReadsTheUpdatedDottedKey(): void
@@ -183,7 +188,7 @@ class PostLocaleFilter extends Where
         parent::__construct('locale');
     }
 
-    public function getHttpValue(): mixed
+    protected function input(): mixed
     {
         return $this->request->header('X-Locale');
     }

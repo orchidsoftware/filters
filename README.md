@@ -47,13 +47,13 @@ use Orchid\Filters\Attributes\Includable;
 use Orchid\Filters\Attributes\SortableBy;
 use Orchid\Filters\Filterable;
 use Orchid\Filters\Types\Like;
+use Orchid\Filters\Types\Range;
 use Orchid\Filters\Types\Where;
-use Orchid\Filters\Types\WhereMinMax;
 
 #[FilterableBy([
     'name' => Like::class,
     'status' => Where::class,
-    'price' => WhereMinMax::class,
+    'price' => Range::class,
 ])]
 #[SortableBy(['name', 'price'])]
 #[Includable(['category'])]
@@ -84,7 +84,7 @@ public function index()
 | Request | Result |
 | --- | --- |
 | `?filter[name]=desk` | Names containing “desk” |
-| `?filter[price][min]=50` | Prices of 50 or more |
+| `?filter[price][from]=50` | Prices of 50 or more |
 | `?sort=price` | Lowest prices first |
 | `?sort[]=-price&sort[]=name` | Highest prices first, then names in ascending order |
 | `?include=category` | Eager load the category for each product |
@@ -101,13 +101,41 @@ Import the following classes from `Orchid\Filters\Types`. Map each column to a f
 | `Where` | `filter[status]=active` | Exact value |
 | `Like` | `filter[name]=desk` | Substring using Laravel's `whereLike` |
 | `WhereIn` | `filter[id]=2,5` | Any listed value, also accepts `filter[id][]=2&filter[id][]=5` |
-| `WhereBetween` | `filter[price][]=10&filter[price][]=50` | Both bounds, inclusive |
-| `WhereMinMax` | `filter[price][max]=50` | One or both of `min` and `max` |
+| `Range` | `filter[price][from]=10&filter[price][to]=50` | Values from 10 through 50 |
 | `WhereDate` | `filter[created_at]=2026-01-15` | Calendar date |
-| `WhereDateBetween` | `filter[created_at][start]=2026-01-01` | One or both of `start` and `end` |
+| `DateRange` | `filter[created_at][to]=2026-01-31` | Dates up to and including January 31 |
 
-Use a single value for `Where` and `Like`. For multiple values, use `WhereIn` with a flat list. `WhereBetween` expects
-exactly two values. Invalid input shapes, such as a list in `filter[price][min]`, return HTTP 400.
+### Filtering by a range
+
+Use `from` and `to` for both numbers and dates. Each bound is inclusive. You may omit either one.
+
+```http
+GET /products?filter[price][from]=10
+GET /products?filter[price][to]=50
+GET /products?filter[price][from]=10&filter[price][to]=50
+```
+
+Zero is a valid bound. If both bounds are missing or blank, Orchid skips the filter.
+
+### Validating filter input
+
+Orchid skips a filter when the input has the wrong shape. For example, `?filter[name][]=desk` passes a list
+to `Like`, which expects a single value. Other filters still apply.
+
+Use a flat list for `WhereIn`. If either range bound is a list, Orchid skips the entire range.
+
+To reject invalid requests or enforce rules such as a minimum price, validate the input before calling `filter()`.
+
+```php
+$request->validate([
+    'filter.name' => ['string'],
+    'filter.price.from' => ['numeric', 'min:0'],
+]);
+
+return Product::filter()->paginate();
+```
+
+Keep authorization constraints on the query itself. Request filters are optional.
 
 ### Related columns and JSON
 
@@ -229,25 +257,58 @@ class AtLeast extends ColumnFilter
 {
     protected function apply(Builder $query, string $column): void
     {
-        $value = filter_var($this->getHttpValue(), FILTER_VALIDATE_INT);
-        abort_if($value === false, 400, 'Expected an integer.');
-
-        $query->where($column, '>=', $value);
+        $query->where($column, '>=', $this->value());
     }
 }
 ```
 
 With `#[FilterableBy(['stock' => AtLeast::class])]`, the request `?filter[stock]=5` selects products with at least
-five units in stock. A missing or null value skips the filter. Zero is valid. Override `getHttpValue()` to read
-another input.
+five units in stock. By default, column filters accept a single scalar or stringable value. An array skips the
+filter. Zero and `false` are valid.
+
+Override `input()` to read from a different request key. For example, to accept `?statuses=draft,published`
+for the `status` column, extend `WhereIn` and keep its list handling.
+
+```php
+namespace App\Filters;
+
+use Orchid\Filters\Types\WhereIn;
+
+class Statuses extends WhereIn
+{
+    protected function input(): mixed
+    {
+        return $this->request->input('statuses');
+    }
+}
+```
+
+With `#[FilterableBy(['status' => Statuses::class])]`, `input()` returns the string `draft,published` and
+`value()` returns a collection containing both statuses.
+
+Override `value()` only to change how a filter interprets its input. Returning `null` skips the filter.
+An empty list passed to `WhereIn` matches no rows.
 
 ### Upgrading
 
+Update your filter declarations, forms and saved URLs together. Requests that only use the old keys no longer
+apply a range.
+
+| Previous filter | Previous input | New filter | New input |
+| --- | --- | --- | --- |
+| `WhereMinMax` | `[min]`, `[max]` | `Range` | `[from]`, `[to]` |
+| `WhereBetween` | `[]`, `[]` in order | `Range` | `[from]`, `[to]` |
+| `WhereDateBetween` | `[start]`, `[end]` | `DateRange` | `[from]`, `[to]` |
+
+- Replace calls to `getHttpValue()` with `value()`. Move custom request lookups to `input()` and custom
+  transformations to `value()`. List and range filters return a collection or `null`. Use `WhereDate` for date objects.
+- Built-in column filters now skip unsupported input instead of returning HTTP 400. Validate requests in your
+  application if clients depend on an error response.
 - Rename `isApply()` to `shouldApply()` in overrides and callers. Keep `parameters()` on query filters. On column
   filters, any keys you declare are an additional condition. The column value must also be non-null.
 - Move custom column conditions from `run()` or `applyToColumn()` callbacks into `apply()`. Use the supplied `$column`
-  and modify `$query` in place. Replace calls to `applyRange()` with explicit comparisons and skip empty ranges in
-  `shouldApply()`.
+  and modify `$query` in place. Replace calls to `applyRange()` with explicit comparisons and return `null` from
+  `value()` for empty ranges.
 - Replace `ILike` with `Like`. Laravel's `whereLike()` already uses `ILIKE` on PostgreSQL. Existing URLs stay the same.
 
 ## Development
