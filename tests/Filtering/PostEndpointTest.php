@@ -42,6 +42,14 @@ class PostEndpointTest extends TestCase
         Route::get('/posts', fn () => ArchivedPost::filter()->defaultSort('id')->paginate(2)->withQueryString());
     }
 
+    public function testSearchCannotSilentlyTruncateTheTermAtANullByte(): void
+    {
+        $response = $this->getJson('/posts?filter[title]=Alpha%00Beta');
+
+        $this->assertContains($response->status(), [200, 400, 422]);
+        $response->assertJsonMissing(['title' => 'Alpha']);
+    }
+
     #[TestWith(['Привет, мир'])]
     #[TestWith(['"quoted phrase"'])]
     #[TestWith(['C:\\Books'])]
