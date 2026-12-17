@@ -324,6 +324,32 @@ With `#[FilterableBy(['status' => Statuses::class])]`, `input()` returns the str
 Override `value()` only to change how a filter interprets its input. Returning `null` skips the filter.
 An empty list passed to `WhereIn` matches no rows.
 
+## Fuzzing
+
+URL parameters are untrusted input, so the pipeline is continuously fuzzed with
+[nikic/php-fuzzer](https://github.com/nikic/php-fuzzer). The harness in `fuzz/` feeds random query
+strings through `parse_str` into a real SQLite database across several models, whitelists and custom
+filters. Only the documented 400 abort from `sanitize()` is expected; any `QueryException`, `TypeError`
+or warning is a bug. A differential oracle additionally checks that a `Like` search returns exactly the
+rows containing the term, catching silent truncation without waiting for an exception.
+
+Run it locally:
+
+```shell
+composer fuzz
+```
+
+A crash is written to `crash-*.txt` in the project root. Reduce it and inspect the trace:
+
+```shell
+vendor/bin/php-fuzzer minimize-crash fuzz/target.php crash-HASH.txt
+vendor/bin/php-fuzzer run-single fuzz/target.php crash-HASH.txt
+```
+
+Every crash becomes a regression test in `tests/` before the fix lands. Known crashes that already have
+a failing reproduction test are kept in `fuzz/crashes/` and excluded from the oracle so the fuzzer keeps
+exploring unknown classes.
+
 ## License
 
 Orchid Filters is available under the [MIT license](LICENSE).
