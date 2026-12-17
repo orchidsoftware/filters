@@ -55,6 +55,32 @@ class SortableByTest extends TestCase
         ]);
     }
 
+    public function testLazyChunksKeepTheRequestedOrder(): void
+    {
+        request()->replace(['sort' => 'name']);
+
+        $names = SortableTestRow::filter()->lazy(1)->pluck('name');
+
+        $this->assertSame(['Alpha', 'Beta'], $names->all());
+    }
+
+    public function testRequestedOrderFollowsTheExistingRawOrderAndKeepsItsBinding(): void
+    {
+        request()->replace(['sort' => 'name']);
+
+        $query = SortableTestRow::query()->orderByRaw('name = ? desc', ['Beta'])->filter();
+
+        $this->assertStringEndsWith('order by name = ? desc, "name" asc', $query->toSql());
+        $this->assertSame(['Beta'], $query->getBindings());
+    }
+
+    public function testRepeatedPlainSortKeepsTheFirstPositionAndLastDirection(): void
+    {
+        request()->replace(['sort' => ['name', 'id', '-name']]);
+
+        $this->assertStringEndsWith('order by "name" desc, "id" asc', SortableTestRow::filter()->toSql());
+    }
+
     public function testAnUndeclaredSortCannotOverrideTheDeclaredJsonPath(): void
     {
         request()->replace(['sort' => ['metadata.rank', '-metadata->rank']]);

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Orchid\Filters\Tests\Relationships;
 
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Relations\Pivot;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Schema;
@@ -34,6 +35,63 @@ class IncludableTest extends TestCase
             $table->foreignId('user_id');
             $table->foreignId('role_id');
         });
+    }
+
+    public function testRelatedAndNestedFiltersCanMatchDifferentRoles(): void
+    {
+        $user = User::create();
+        $peer = User::create();
+        $user->roles()->attach(Role::create(['name' => 'Editor']));
+        $shared = Role::create(['name' => 'Reviewer']);
+        $shared->users()->attach([$user->getKey(), $peer->getKey()]);
+        User::create()->roles()->attach(Role::create(['name' => 'Editor']));
+
+        request()->replace(['filter' => ['roles.name' => 'Editor', 'roles.users.id' => $peer->getKey()]]);
+
+        $query = User::filterOnly(filterableBy: ['roles.name' => Where::class, 'roles.users.id' => Where::class]);
+
+        $this->assertSame([$user->getKey()], $query->pluck('id')->all());
+    }
+
+    public function testFilteringARoleMembershipCannotSelectAnUnrelatedUser(): void
+    {
+        $role = Role::create();
+        $member = User::create();
+        $outsider = User::create();
+        $role->users()->attach($member);
+
+        request()->replace(['filter' => ['id' => $outsider->getKey()]]);
+
+        $this->assertFalse($role->users()->filter()->exists());
+    }
+
+    public function testIncludingRolesPreservesTheSelectedColumnsAndPivotKeys(): void
+    {
+        $user = User::create();
+        Role::create();
+        $role = Role::create();
+        $user->roles()->attach($role);
+
+        request()->replace(['include' => 'roles']);
+
+        $result = IncludableUser::query()->select('users.id')->filter()->sole();
+
+        $this->assertSame(['id' => $user->getKey()], $result->getAttributes());
+        $this->assertTrue($result->relationLoaded('roles'));
+        $pivot = $result->roles->sole()->getRelation('pivot');
+        $this->assertInstanceOf(Pivot::class, $pivot);
+        $this->assertSame([
+            'user_id' => $user->getKey(),
+            'role_id' => $role->getKey(),
+        ], $pivot->getAttributes());
+    }
+
+    public function testEmptyResultsDoNotQueryRequestedRelationships(): void
+    {
+        request()->replace(['include' => 'roles.users']);
+        $this->expectsDatabaseQueryCount(1);
+
+        $this->assertCount(0, IncludableUser::filter()->get());
     }
 
     public function testPaginationCountsEachUserOnceAcrossMatchingRoles(): void

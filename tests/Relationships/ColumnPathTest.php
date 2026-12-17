@@ -70,6 +70,35 @@ class ColumnPathTest extends TestCase
         ]);
     }
 
+    public function testReusingTheSameRelatedFilterReadsEachRequestIndependently(): void
+    {
+        $filter = new Where('profile.city');
+
+        foreach (['Paris' => 'Zoe', 'Lyon' => 'Amy'] as $city => $name) {
+            $request = new Request(['filter' => ['profile.city' => $city]]);
+            $query = SelectorTestUser::filterOnly([$filter], request: $request);
+
+            $this->assertSame([$name], $query->pluck('name')->all());
+        }
+    }
+
+    public function testMalformedNestedValueDoesNotRequireEitherRelationship(): void
+    {
+        request()->replace(['filter' => ['profile' => ['user' => ['name' => ['Amy']]]]]);
+
+        $query = SelectorTestUser::filterOnly(filterableBy: ['profile.user.name' => Where::class]);
+
+        $this->assertSame(SelectorTestUser::query()->toSql(), $query->toSql());
+        $this->assertSame([], $query->getBindings());
+    }
+
+    public function testEqualScoreBoundsMatchOnlyTheExactScore(): void
+    {
+        request()->replace(['filter' => ['profiles.score' => ['from' => 5, 'to' => 5]]]);
+
+        $this->assertSame(['Amy'], SelectorTestUser::filter()->pluck('name')->all());
+    }
+
     #[TestWith(['A_y'])]
     #[TestWith(['A%y'])]
     public function testLikeAcceptsSqlWildcards(string $pattern): void
