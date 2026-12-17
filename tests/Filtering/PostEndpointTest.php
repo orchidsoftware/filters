@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
 use Orchestra\Testbench\TestCase;
 use Orchid\Filters\Tests\Fixtures\FilteredPost;
+use Orchid\Filters\Types\DateRange;
 use Orchid\Filters\Types\Where;
 use PHPUnit\Framework\Attributes\TestWith;
 
@@ -39,6 +40,30 @@ class PostEndpointTest extends TestCase
         ]);
 
         Route::get('/posts', fn () => ArchivedPost::filter()->defaultSort('id')->paginate(2)->withQueryString());
+    }
+
+    #[TestWith(['Привет, мир'])]
+    #[TestWith(['"quoted phrase"'])]
+    #[TestWith(['C:\\Books'])]
+    #[TestWith(["O'Reilly"])]
+    public function testSearchKeepsTheEntirePhrase(string $phrase): void
+    {
+        $title = "Read $phrase today";
+        DB::table('posts')->insert(['title' => $title, 'status' => 'public', 'featured' => false]);
+
+        $this->getJson('/posts?filter[title]='.rawurlencode($phrase))->assertOk()
+            ->assertJsonPath('total', 1)->assertJsonPath('data.0.title', $title);
+    }
+
+    public function testDateAndBooleanFiltersApplyTogether(): void
+    {
+        Route::get('/archive', fn () => ArchivedPost::filterOnly(filterableBy: [
+            'featured'     => Where::class,
+            'published_at' => DateRange::class,
+        ])->pluck('title'));
+
+        $this->getJson('/archive?filter[featured]=1&filter[published_at][to]=2026-01-31')
+            ->assertOk()->assertExactJson(['Beta']);
     }
 
     #[TestWith(['-title', 'Delta', 'Beta', 'Alpha'])]

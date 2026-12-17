@@ -13,6 +13,53 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
 
 class BindingsTest extends TestCase
 {
+    public function testSparseListIndexesDoNotDropValuesOrChangeTheirOrder(): void
+    {
+        $request = Request::create('/posts?filter[status][4]=published&filter[status][9]=draft');
+
+        $query = FilteredPost::filter(httpFilter: new HttpFilter($request));
+
+        $this->assertSame('select * from "posts" where "status" in (?, ?)', $query->toSql());
+        $this->assertSame(['published', 'draft'], $query->getBindings());
+    }
+
+    #[TestWith(['false'])]
+    #[TestWith(['0'])]
+    #[TestWith(['-42'])]
+    #[TestWith(['550e8400-e29b-41d4-a716-446655440000'])]
+    #[TestWith(['>=10'])]
+    #[TestWith(['a=b,c'])]
+    public function testExactFiltersKeepTheOriginalString(string $value): void
+    {
+        request()->replace(['filter' => ['author_id' => $value]]);
+
+        $query = FilteredPost::filter();
+
+        $this->assertSame('select * from "posts" where "author_id" = ?', $query->toSql());
+        $this->assertSame([$value], $query->getBindings());
+    }
+
+    public function testOnlyListFiltersSplitCommaSeparatedValues(): void
+    {
+        $request = new Request(['filter' => ['title' => 'one, two', 'status' => 'draft, public']]);
+        $filter = new HttpFilter($request);
+
+        $query = FilteredPost::filter(httpFilter: $filter);
+
+        $this->assertSame(['%one, two%', 'draft', 'public'], $query->getBindings());
+        $this->assertSame('draft, public', $filter->filterValue('status'));
+    }
+
+    public function testBlankUpperBoundKeepsTheNegativeLowerBound(): void
+    {
+        request()->replace(['filter' => ['score' => ['from' => '-2.5', 'to' => ' ']]]);
+
+        $query = FilteredPost::filter();
+
+        $this->assertSame('select * from "posts" where "score" >= ?', $query->toSql());
+        $this->assertSame(['-2.5'], $query->getBindings());
+    }
+
     public function testRequestCannotWidenTheSelectionOrReplaceAnAuthorConstraint(): void
     {
         request()->replace([
