@@ -14,6 +14,7 @@ use Orchestra\Testbench\TestCase;
 use Orchid\Filters\Tests\Fixtures\FilteredPost;
 use Orchid\Filters\Types\DateRange;
 use Orchid\Filters\Types\Where;
+use Orchid\Filters\Types\WhereIn;
 use PHPUnit\Framework\Attributes\TestWith;
 
 class PostEndpointTest extends TestCase
@@ -40,6 +41,27 @@ class PostEndpointTest extends TestCase
         ]);
 
         Route::get('/posts', fn () => ArchivedPost::filter()->defaultSort('id')->paginate(2)->withQueryString());
+    }
+
+    public function testTimestampListDistinguishesTwoPublicationsOnTheSameDay(): void
+    {
+        $times = '2026-01-31 00:00:00,2026-02-01 00:00:00';
+        request()->replace(['filter' => ['published_at' => $times], 'sort' => 'title']);
+
+        $posts = ArchivedPost::filter(filterableBy: ['published_at' => WhereIn::class]);
+
+        $this->assertSame(['Alpha', 'Delta'], $posts->pluck('title')->all());
+    }
+
+    #[TestWith(['public,', 3])]
+    #[TestWith(['public,,draft', 4])]
+    #[TestWith([',', 0])]
+    public function testEmptyListSegmentsDoNotDropTheStatusConstraint(string $statuses, int $total): void
+    {
+        DB::table('posts')->insert(['title' => 'Other', 'status' => 'hidden', 'featured' => false]);
+
+        $this->getJson('/posts?filter[status]='.rawurlencode($statuses))
+            ->assertOk()->assertJsonPath('total', $total);
     }
 
     public function testCursorUsesTheSecondSortWhenPublicationTimesMatchAcrossPages(): void
