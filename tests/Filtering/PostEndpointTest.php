@@ -42,6 +42,55 @@ class PostEndpointTest extends TestCase
         Route::get('/posts', fn () => ArchivedPost::filter()->defaultSort('id')->paginate(2)->withQueryString());
     }
 
+    public function testCursorUsesTheSecondSortWhenPublicationTimesMatchAcrossPages(): void
+    {
+        DB::table('posts')->where('title', 'Alpha')->update(['published_at' => '2026-01-31 23:59:59']);
+        DB::table('posts')->where('title', 'Gamma')->update(['published_at' => '2026-01-30 12:00:00']);
+        Route::get('/archive', fn () => ArchivedPost::filter(sortableBy: ['published_at', 'title'])
+            ->cursorPaginate(2)->withQueryString());
+
+        $next = $this->getJson('/archive?filter[published_at][from]=2026-01-31&sort[]=-published_at&sort[]=title')
+            ->assertOk()->assertJsonPath('data.0.title', 'Delta')->assertJsonPath('data.1.title', 'Alpha')
+            ->json('next_page_url');
+
+        $this->assertIsString($next);
+        $this->getJson($next)->assertOk()->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.title', 'Beta')->assertJsonPath('next_page_url', null);
+    }
+
+    public function testEmptyFilteredCursorPageHasNoNavigationLinks(): void
+    {
+        Route::get('/feed', fn () => ArchivedPost::filter()->cursorPaginate(2));
+
+        $this->getJson('/feed?filter[status]=missing&sort=-title')->assertOk()
+            ->assertJsonPath('data', [])
+            ->assertJsonPath('next_page_url', null)
+            ->assertJsonPath('prev_page_url', null);
+    }
+
+    public function testSimplePaginationKeepsBothListValuesInTheNextLink(): void
+    {
+        DB::table('posts')->insert(['title' => 'Charlie', 'status' => 'hidden', 'featured' => false]);
+        Route::get('/feed', fn () => ArchivedPost::filter()->simplePaginate(2)->withQueryString());
+
+        $next = $this->getJson('/feed?filter[status][]=draft&filter[status][]=public&sort=title')
+            ->assertOk()->assertJsonPath('data.0.title', 'Alpha')->assertJsonPath('data.1.title', 'Beta')
+            ->json('next_page_url');
+
+        $this->assertIsString($next);
+        $this->getJson($next)->assertOk()->assertJsonPath('data.0.title', 'Delta')
+            ->assertJsonPath('data.1.title', 'Gamma')->assertJsonPath('next_page_url', null);
+    }
+
+    public function testFilteringAnArchivePreservesTheServerSelectedSoftDeleteScope(): void
+    {
+        DB::table('posts')->whereIn('title', ['Alpha', 'Gamma'])->update(['deleted_at' => now()]);
+        request()->replace(['filter' => ['status' => 'public', 'trashed' => 'with'], 'sort' => 'title']);
+
+        $this->assertSame(['Alpha'], ArchivedPost::onlyTrashed()->filter()->pluck('title')->all());
+        $this->assertSame(['Alpha', 'Beta', 'Delta'], ArchivedPost::withTrashed()->filter()->pluck('title')->all());
+    }
+
     public function testPartialSearchIgnoresAsciiCase(): void
     {
         $this->getJson('/posts?filter[title]=LpH')->assertOk()
