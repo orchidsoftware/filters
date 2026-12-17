@@ -9,6 +9,7 @@ use LogicException;
 use Orchestra\Testbench\TestCase;
 use Orchid\Filters\HttpFilter;
 use Orchid\Filters\Tests\Fixtures\FilteredPost;
+use Orchid\Filters\Tests\Fixtures\FilteredUser;
 use Orchid\Filters\Tests\Fixtures\Role;
 use Orchid\Filters\Types\Where;
 use RuntimeException;
@@ -44,6 +45,25 @@ class HttpFilterTest extends TestCase
         } finally {
             $this->assertSame($original, $filter->request);
         }
+    }
+
+    public function testEmptyListsDisablePreconfiguredOptionsForOneQuery(): void
+    {
+        $request = Request::create('/users?filter[name]=Amy&sort=-name&include=posts');
+        $filter = (new HttpFilter($request))->withOptions(
+            filterableBy: ['name' => Where::class],
+            sortableBy: ['name'],
+            includable: ['posts'],
+        );
+
+        $limited = FilteredUser::filter(httpFilter: $filter, filterableBy: [], sortableBy: [], includable: []);
+        $ordinary = FilteredUser::filter(httpFilter: $filter);
+
+        $this->assertSame('select * from "users"', $limited->toSql());
+        $this->assertSame([], $limited->getEagerLoads());
+        $this->assertSame('select * from "users" where "name" = ? order by "name" desc', $ordinary->toSql());
+        $this->assertSame(['Amy'], $ordinary->getBindings());
+        $this->assertArrayHasKey('posts', $ordinary->getEagerLoads());
     }
 
     public function testSortingAloneDoesNotRequireTheFilterableTrait(): void
