@@ -15,6 +15,53 @@ use Orchid\Filters\Types\Where;
 
 class LocalOptionsTest extends TestCase
 {
+    public function testFilteringKeepsMacrosRegisteredOnTheBaseQuery(): void
+    {
+        $base = FilteredPost::query();
+        $base->macro('published', fn (Builder $query) => $query->whereNotNull('published_at'));
+        request()->replace(['filter' => ['author_id' => 7]]);
+
+        $filtered = $base->filter();
+
+        $this->assertTrue($filtered->hasMacro('published'));
+        $this->assertSame([7], $filtered->getBindings());
+    }
+
+    public function testAlternativeSearchTermsStayInsideTheAuthorConstraint(): void
+    {
+        $search = new class extends QueryFilter
+        {
+            public function run(Builder $builder): Builder
+            {
+                $term = $this->request->input('search');
+
+                return $builder->where('title', $term)->orWhere('summary', $term);
+            }
+        };
+        request()->replace(['search' => 'desk']);
+
+        $query = FilteredPost::query()->where('author_id', 7)->filterOnly([$search]);
+
+        $this->assertSame(
+            'select * from "posts" where "author_id" = ? and ("title" = ? or "summary" = ?)',
+            $query->toSql(),
+        );
+        $this->assertSame([7, 'desk', 'desk'], $query->getBindings());
+    }
+
+    public function testRequestKeyOrderDoesNotChangeTheQueryOrBindings(): void
+    {
+        $parameters = ['title' => 'desk', 'author_id' => 7, 'status' => 'draft,public'];
+        $first = new HttpFilter(new Request(['filter' => $parameters, 'sort' => '-title']));
+        $second = new HttpFilter(new Request(['sort' => '-title', 'filter' => array_reverse($parameters)]));
+
+        $query = FilteredPost::filter(httpFilter: $first);
+        $reordered = FilteredPost::filter(httpFilter: $second);
+
+        $this->assertSame($query->toSql(), $reordered->toSql());
+        $this->assertSame([7, '%desk%', 'draft', 'public'], $reordered->getBindings());
+    }
+
     public function testComputedColumnCanBeSortedLocally(): void
     {
         request()->replace([

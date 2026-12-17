@@ -37,6 +37,43 @@ class IncludableTest extends TestCase
         });
     }
 
+    public function testRequestedFieldsCannotWidenTheColumnsOfAPreloadedRelation(): void
+    {
+        $user = User::create();
+        $role = Role::create();
+        $user->roles()->attach($role);
+        request()->replace(['include' => 'roles', 'fields' => ['roles' => 'id,name']]);
+
+        $result = IncludableUser::with('roles:id')->filter()->sole();
+
+        $this->assertTrue($result->relationLoaded('roles'));
+        $this->assertSame(['id' => $role->getKey()], $result->roles->sole()->getAttributes());
+    }
+
+    public function testDisablingRequestIncludesKeepsServerSideEagerLoads(): void
+    {
+        request()->replace(['include' => 'roles.users']);
+
+        $query = IncludableUser::with('roles')->filterOnly();
+
+        $this->assertSame(['roles'], array_keys($query->getEagerLoads()));
+    }
+
+    public function testJsonBodyCanRequestAnIncludeAndAFilterTogether(): void
+    {
+        $member = User::create();
+        User::create();
+        $member->roles()->attach(Role::create());
+
+        $request = Request::create('/members', 'POST', server: ['CONTENT_TYPE' => 'application/json'],
+            content: json_encode(['include' => 'roles', 'filter' => ['id' => $member->getKey()]], JSON_THROW_ON_ERROR));
+
+        $result = IncludableUser::filter(httpFilter: new HttpFilter($request))->sole();
+
+        $this->assertSame($member->getKey(), $result->getKey());
+        $this->assertTrue($result->relationLoaded('roles'));
+    }
+
     public function testRelatedAndNestedFiltersCanMatchDifferentRoles(): void
     {
         $user = User::create();
@@ -195,6 +232,8 @@ class IncludableTest extends TestCase
     }
 
     #[TestWith([null])]
+    #[TestWith([''])]
+    #[TestWith(['rolesCount,rolesExists'])]
     #[TestWith([['roles']])]
     #[TestWith(['roles.users.roles'])]
     #[TestWith(['roles:id'])]
