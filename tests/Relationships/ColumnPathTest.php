@@ -129,6 +129,13 @@ class ColumnPathTest extends TestCase
         $this->assertSame([], $names->all());
     }
 
+    public function testASingleScoreMatchesOnlyProfilesWithThatScore(): void
+    {
+        request()->replace(['filter' => ['profiles.score' => '5']]);
+
+        $this->assertSame(['Amy'], SelectorTestUser::filter()->pluck('name')->all());
+    }
+
     public function testBothScoreBoundsMustMatchTheSameProfile(): void
     {
         // Zoe has scores of 1 and 9. Only Amy has a score inside the range.
