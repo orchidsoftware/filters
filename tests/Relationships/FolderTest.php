@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Orchid\Filters\Tests\Relationships;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
@@ -12,6 +13,7 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 use Orchestra\Testbench\TestCase;
 use Orchid\Filters\Filterable;
+use Orchid\Filters\QueryFilter;
 use Orchid\Filters\Tests\Fixtures\User;
 use Orchid\Filters\Types\Like;
 use Orchid\Filters\Types\Where;
@@ -35,6 +37,59 @@ class FolderTest extends TestCase
             $table->morphs('subject');
             $table->string('body');
         });
+    }
+
+    public function testSecondParentSortBreaksTiesWithoutChangingTheFirstPriority(): void
+    {
+        foreach (['Sales', 'Accounts', 'Sales'] as $index => $name) {
+            $parent = Folder::create(['name' => $name]);
+            Folder::create(['name' => "Report $index", 'parent_id' => $parent->getKey()]);
+        }
+
+        request()->replace(['sort' => ['parent.name', '-parent.id']]);
+
+        $reports = Folder::query()->whereNotNull('parent_id')
+            ->filterOnly(sortableBy: ['parent.name', 'parent.id']);
+
+        $this->assertSame(['Report 1', 'Report 2', 'Report 0'], $reports->pluck('name')->all());
+    }
+
+    public function testNestedIncludeStopsAtAMissingParentWithoutQueryingAncestors(): void
+    {
+        Folder::create(['name' => 'Root']);
+        request()->replace(['include' => 'parent.parent']);
+        $this->expectsDatabaseQueryCount(1);
+
+        $root = Folder::filterOnly(includable: ['parent.parent'])->sole();
+
+        $this->assertTrue($root->relationLoaded('parent'));
+        $this->assertNull($root->parent);
+    }
+
+    public function testRootOrNoteSearchKeepsMatchesWithoutNotesAndRespectsTheBaseQuery(): void
+    {
+        Folder::create(['name' => 'Budget']);
+        $reports = Folder::create(['name' => 'Reports']);
+        $reports->notes()->create(['body' => 'Budget']);
+        $private = Folder::create(['name' => 'Private']);
+        $private->notes()->create(['body' => 'Budget']);
+        Folder::create(['name' => 'Other']);
+
+        $search = new class extends QueryFilter
+        {
+            public function run(Builder $builder): Builder
+            {
+                $term = $this->request->input('search');
+
+                return $builder->where('name', $term)->orWhereRelation('notes', 'body', $term);
+            }
+        };
+
+        request()->replace(['search' => 'Budget']);
+
+        $folders = Folder::query()->where('name', '!=', 'Private')->filterOnly([$search])->orderBy('name');
+
+        $this->assertSame(['Budget', 'Reports'], $folders->pluck('name')->all());
     }
 
     public function testDeepPartialSearchDoesNotMatchAShallowerAncestor(): void
