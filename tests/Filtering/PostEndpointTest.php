@@ -42,12 +42,10 @@ class PostEndpointTest extends TestCase
         Route::get('/posts', fn () => ArchivedPost::filter()->defaultSort('id')->paginate(2)->withQueryString());
     }
 
-    public function testSearchCannotSilentlyTruncateTheTermAtANullByte(): void
+    public function testPartialSearchIgnoresAsciiCase(): void
     {
-        $response = $this->getJson('/posts?filter[title]=Alpha%00Beta');
-
-        $this->assertContains($response->status(), [200, 400, 422]);
-        $response->assertJsonMissing(['title' => 'Alpha']);
+        $this->getJson('/posts?filter[title]=LpH')->assertOk()
+            ->assertJsonPath('total', 1)->assertJsonPath('data.0.title', 'Alpha');
     }
 
     #[TestWith(['Привет, мир'])]

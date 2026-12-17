@@ -13,6 +13,17 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
 
 class BindingsTest extends TestCase
 {
+    public function testLikeBindsTheEntireTermIncludingTheNullByte(): void
+    {
+        $request = Request::create('/posts?filter[title]=Alpha%00Beta');
+
+        $query = FilteredPost::filter(httpFilter: new HttpFilter($request));
+
+        // SQLite decides how LIKE matches embedded null bytes.
+        $this->assertSame('select * from "posts" where "title" like ?', $query->toSql());
+        $this->assertSame(["%Alpha\0Beta%"], $query->getBindings());
+    }
+
     public function testSparseListIndexesDoNotDropValuesOrChangeTheirOrder(): void
     {
         $request = Request::create('/posts?filter[status][4]=published&filter[status][9]=draft');

@@ -15,6 +15,7 @@ use Orchid\Filters\Filterable;
 use Orchid\Filters\Tests\Fixtures\User;
 use Orchid\Filters\Types\Like;
 use Orchid\Filters\Types\Where;
+use PHPUnit\Framework\Attributes\TestWith;
 
 class FolderTest extends TestCase
 {
@@ -25,6 +26,7 @@ class FolderTest extends TestCase
         Schema::create('folders', function (Blueprint $table): void {
             $table->id();
             $table->string('name');
+            $table->string('folder_code')->nullable();
             $table->foreignId('parent_id')->nullable();
         });
         Schema::create('users', fn (Blueprint $table) => $table->id());
@@ -70,21 +72,24 @@ class FolderTest extends TestCase
         $this->assertFalse($result->notes->sole()->relationLoaded('subject'));
     }
 
-    public function testTheSameRelationCanBeFilteredAtTwoDepths(): void
+    /** @param array<string, mixed> $filter */
+    #[TestWith(['name', ['parent.name' => 'Photos', 'parent.parent.name' => 'Work']])]
+    #[TestWith(['folder_code', ['parent' => ['folder_code' => 'P', 'parent' => ['folder_code' => 'W']]]])]
+    public function testTheSameRelationCanBeFilteredAtTwoDepths(string $column, array $filter): void
     {
         foreach (['Work', 'Home'] as $root) {
-            $folder = Folder::create(['name' => $root]);
+            $folder = Folder::create(['name' => $root, 'folder_code' => $root[0]]);
             foreach (['Photos', 'Letters'] as $name) {
-                $parent = Folder::create(['name' => $name, 'parent_id' => $folder->getKey()]);
+                $parent = Folder::create(['name' => $name, 'folder_code' => $name[0], 'parent_id' => $folder->getKey()]);
                 Folder::create(['name' => "$root $name", 'parent_id' => $parent->getKey()]);
             }
         }
 
-        request()->replace(['filter' => ['parent.name' => 'Photos', 'parent.parent.name' => 'Work']]);
+        request()->replace(['filter' => $filter]);
 
         $folders = Folder::filterOnly(filterableBy: [
-            'parent.name'        => Where::class,
-            'parent.parent.name' => Where::class,
+            "parent.$column"        => Where::class,
+            "parent.parent.$column" => Where::class,
         ]);
 
         $this->assertSame(['Work Photos'], $folders->pluck('name')->all());
@@ -151,7 +156,7 @@ class Folder extends Model
     use Filterable;
 
     public $timestamps = false;
-    protected $fillable = ['name', 'parent_id'];
+    protected $fillable = ['name', 'parent_id', 'folder_code'];
 
     /** @return BelongsTo<self, $this> */
     public function parent(): BelongsTo

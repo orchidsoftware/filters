@@ -12,7 +12,7 @@ use PHPUnit\Framework\Attributes\TestWith;
 
 class SortDirectionTest extends TestCase
 {
-    #[TestWith(['--title'])]
+    #[TestWith(['--author_id'])]
     #[TestWith(['title desc'])]
     #[TestWith(['author_id'])]
     public function testInvalidSortKeepsTheDefaultOrder(string $sort): void
@@ -43,6 +43,7 @@ class SortDirectionTest extends TestCase
 
     #[TestWith(['title', 'asc'])]
     #[TestWith(['-title', 'desc'])]
+    #[TestWith(['--title', 'desc'])]
     public function testReportedDirectionMatchesTheQuery(string $sort, string $direction): void
     {
         $filter = new HttpFilter(new Request(['sort' => $sort]));

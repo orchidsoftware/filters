@@ -46,6 +46,20 @@ class MatchingPostsTest extends TestCase
         ]);
     }
 
+    /** @param list<int> $expected */
+    #[TestWith(['posts_count', [0, 2, 3]])]
+    #[TestWith(['-posts_count', [3, 2, 0]])]
+    public function testSortingByPostCountIncludesUsersWithoutPosts(string $sort, array $expected): void
+    {
+        DB::table('users')->insertGetId([]);
+        DB::table('posts')->insert(['author_id' => $this->matchingUser, 'status' => 'draft', 'score' => 5]);
+        request()->replace(['sort' => $sort]);
+
+        $users = FilteredUser::query()->withCount('posts')->filter(sortableBy: ['posts_count']);
+
+        $this->assertSame($expected, $users->get()->pluck('posts_count')->all());
+    }
+
     /** @param list<int> $scores */
     #[TestWith(['-best-score', [10, 1]])]
     #[TestWith(['best-score', [1, 10]])]

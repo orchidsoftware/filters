@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Orchid\Filters\Tests\Relationships;
 
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\Pivot;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
@@ -34,7 +35,36 @@ class IncludableTest extends TestCase
         Schema::create('role_user', function (Blueprint $table): void {
             $table->foreignId('user_id');
             $table->foreignId('role_id');
+            $table->string('location')->nullable();
         });
+    }
+
+    public function testFilteringARelationPreservesAdditionalPivotColumns(): void
+    {
+        $role = Role::create();
+        $member = User::create();
+        $role->users()->attach($member, ['location' => 'Paris']);
+        $role->users()->attach(User::create(), ['location' => 'Berlin']);
+        request()->replace(['filter' => ['id' => $member->getKey()]]);
+
+        $result = $role->users()->withPivot('location')->filter()->get()->sole();
+
+        $pivot = $result->getRelation('pivot');
+        $this->assertInstanceOf(Pivot::class, $pivot);
+        $this->assertSame('Paris', $pivot->getAttribute('location'));
+    }
+
+    #[TestWith(['editorRoles', true])]
+    #[TestWith(['editorroles', false])]
+    #[TestWith(['editor_roles', false])]
+    public function testCamelCaseIncludesRequireTheDeclaredSpelling(string $include, bool $expected): void
+    {
+        User::create();
+        request()->replace(['include' => $include]);
+
+        $user = IncludableUser::filterOnly(includable: ['editorRoles'])->sole();
+
+        $this->assertSame($expected ? ['editorRoles'] : [], array_keys($user->getRelations()));
     }
 
     public function testMatchingOneRoleByIdStillIncludesAllRolesOfTheSelectedUser(): void
@@ -344,7 +374,14 @@ class IncludableTest extends TestCase
 }
 
 #[Includable(['roles', 'roles.users'])]
-class IncludableUser extends User {}
+class IncludableUser extends User
+{
+    /** @return BelongsToMany<Role, $this> */
+    public function editorRoles(): BelongsToMany
+    {
+        return $this->roles()->where('name', 'Editor');
+    }
+}
 
 class InheritedIncludesUser extends IncludableUser {}
 

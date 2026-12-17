@@ -13,7 +13,10 @@ use Orchestra\Testbench\TestCase;
 use Orchid\Filters\Attributes\SortableBy;
 use Orchid\Filters\Filterable;
 use Orchid\Filters\HttpFilter;
+use Orchid\Filters\Types\Like;
+use Orchid\Filters\Types\Range;
 use Orchid\Filters\Types\Where;
+use Orchid\Filters\Types\WhereIn;
 use PHPUnit\Framework\Attributes\TestWith;
 
 class SortableByTest extends TestCase
@@ -56,11 +59,10 @@ class SortableByTest extends TestCase
         ]);
     }
 
-    #[TestWith(['name'])]
-    #[TestWith(['sortable_test_rows.name'])]
-    public function testFilteringTheBaseModelWhenACustomSortJoinsAnIdenticallyNamedColumn(string $column): void
+    private function createProfilesWithConflictingColumns(): void
     {
         Schema::create('sortable_test_profiles', function (Blueprint $table): void {
+            $table->id();
             $table->foreignId('row_id');
             $table->string('name');
             $table->string('city');
@@ -68,15 +70,52 @@ class SortableByTest extends TestCase
 
         $rows = SortableTestRow::query()->pluck('id', 'name');
         DB::table('sortable_test_profiles')->insert([
-            ['row_id' => $rows['Beta'], 'name' => 'Alpha', 'city' => 'Oslo'],
             ['row_id' => $rows['Alpha'], 'name' => 'Beta', 'city' => 'Riga'],
+            ['row_id' => $rows['Beta'], 'name' => 'Alpha', 'city' => 'Oslo'],
         ]);
+    }
 
-        request()->replace(['filter' => [$column => 'Alpha'], 'sort' => 'profile.city']);
+    /** @param class-string<Where|Like|WhereIn> $filter */
+    #[TestWith(['name', Where::class, 'Alpha'])]
+    #[TestWith(['sortable_test_rows.name', Where::class, 'Alpha'])]
+    #[TestWith(['name', Like::class, 'lph'])]
+    #[TestWith(['sortable_test_rows.name', Like::class, 'lph'])]
+    #[TestWith(['name', WhereIn::class, 'Alpha,Gamma'])]
+    #[TestWith(['sortable_test_rows.name', WhereIn::class, 'Alpha,Gamma'])]
+    public function testFilteringTheBaseModelWhenACustomSortJoinsAnIdenticallyNamedColumn(
+        string $column, string $filter, string $value,
+    ): void {
+        $this->createProfilesWithConflictingColumns();
+        request()->replace(['filter' => [$column => $value], 'sort' => 'profile.city']);
 
-        $query = ProfileSortableTestRow::filter(filterableBy: [$column => Where::class]);
+        $query = ProfileSortableTestRow::filter(filterableBy: [$column => $filter]);
 
         $this->assertSame(['Riga'], $query->pluck('sortable_test_profiles.city')->all());
+    }
+
+    #[TestWith(['id'])]
+    #[TestWith(['sortable_test_rows.id'])]
+    public function testRangeUsesTheBaseIdWhenTheJoinedTableAlsoHasAnId(string $column): void
+    {
+        $this->createProfilesWithConflictingColumns();
+        $id = SortableTestRow::query()->where('name', 'Alpha')->sole()->getKey();
+        request()->replace(['filter' => [$column => ['from' => $id]], 'sort' => 'profile.city']);
+
+        $query = ProfileSortableTestRow::filter(filterableBy: [$column => Range::class]);
+
+        $this->assertSame(['Riga'], $query->pluck('sortable_test_profiles.city')->all());
+    }
+
+    #[TestWith(['name'])]
+    #[TestWith(['sortable_test_rows.name'])]
+    public function testPlainSortUsesTheBaseColumnWhenAnotherSortAddsAJoin(string $column): void
+    {
+        $this->createProfilesWithConflictingColumns();
+        request()->replace(['sort' => [$column, 'profile.city']]);
+
+        $query = ProfileSortableTestRow::filterOnly(sortableBy: [$column, 'profile.city' => ProfileCitySort::class]);
+
+        $this->assertSame(['Riga', 'Oslo'], $query->pluck('sortable_test_profiles.city')->all());
     }
 
     public function testLazyChunksKeepTheRequestedOrder(): void
