@@ -13,6 +13,61 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
 
 class BindingsTest extends TestCase
 {
+    public function testRequestCannotWidenTheSelectionOrReplaceAnAuthorConstraint(): void
+    {
+        request()->replace([
+            'fields' => '*',
+            'filter' => ['author_id' => 8, 'title' => '0'],
+            'sort'   => '-title',
+        ]);
+
+        $query = FilteredPost::query()->select('title')->where('author_id', 7)->filter();
+
+        $this->assertSame(
+            'select "title" from "posts" where "author_id" = ? and "author_id" = ? and "title" like ? order by "title" desc',
+            $query->toSql(),
+        );
+        $this->assertSame([7, 8, '%0%'], $query->getBindings());
+    }
+
+    public function testOnlyNamedRangeBoundsCanAddConditions(): void
+    {
+        request()->replace(['filter' => ['score' => [
+            'from' => '0',
+            'lt'   => '5',
+            'to'   => "10' or 'x' = 'x",
+        ]]]);
+
+        $query = FilteredPost::filter();
+
+        $this->assertSame('select * from "posts" where "score" >= ? and "score" <= ?', $query->toSql());
+        $this->assertSame(['0', "10' or 'x' = 'x"], $query->getBindings());
+    }
+
+    public function testDateRangeBindsBothValuesWithoutInterpretingSqlPunctuation(): void
+    {
+        $end = "2026-01-31' --";
+        request()->replace(['filter' => ['published_at' => ['from' => '2026-01-01', 'to' => $end]]]);
+
+        $query = FilteredPost::filter();
+
+        $this->assertSame(
+            FilteredPost::query()->whereDate('published_at', '>=', '2026-01-01')
+                ->whereDate('published_at', '<=', '2026-01-31')->toSql(),
+            $query->toSql(),
+        );
+        $this->assertSame(['2026-01-01', $end], $query->getBindings());
+    }
+
+    public function testArrayListPreservesSpacesAndZero(): void
+    {
+        $request = Request::create('/posts?filter[status][]=+draft+&filter[status][]=0');
+
+        $query = FilteredPost::filter(httpFilter: new HttpFilter($request));
+
+        $this->assertSame([' draft ', '0'], $query->getBindings());
+    }
+
     public function testSqlPunctuationInFilterValuesOnlyChangesBindings(): void
     {
         $text = "O'Reilly; -- draft";

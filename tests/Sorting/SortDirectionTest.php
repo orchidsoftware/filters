@@ -12,6 +12,27 @@ use PHPUnit\Framework\Attributes\TestWith;
 
 class SortDirectionTest extends TestCase
 {
+    #[TestWith(['--title'])]
+    #[TestWith(['title desc'])]
+    #[TestWith(['author_id'])]
+    public function testInvalidSortKeepsTheDefaultOrder(string $sort): void
+    {
+        request()->replace(['sort' => $sort]);
+
+        $query = FilteredPost::filter()->defaultSort('id');
+
+        $this->assertSame('select * from "posts" order by "id" asc', $query->toSql());
+    }
+
+    public function testUnlistedSortsDoNotChangeThePriorityOfAllowedColumns(): void
+    {
+        request()->replace(['sort' => ['author_id', '-title', 'score', 'metadata']]);
+
+        $query = FilteredPost::filter();
+
+        $this->assertSame('select * from "posts" order by "title" desc, "metadata" asc', $query->toSql());
+    }
+
     public function testAnUnsortedColumnHasNoDirection(): void
     {
         $filter = new HttpFilter(new Request(['sort' => 'name']));

@@ -12,6 +12,7 @@ use Orchestra\Testbench\TestCase;
 use Orchid\Filters\Tests\Fixtures\FilteredUser;
 use Orchid\Filters\Types\Range;
 use Orchid\Filters\Types\Where;
+use Orchid\Filters\Types\WhereIn;
 
 class MatchingPostsTest extends TestCase
 {
@@ -40,6 +41,40 @@ class MatchingPostsTest extends TestCase
             ['author_id' => $this->matchingUser, 'status' => 'published', 'score' => 1],
             ['author_id' => $this->matchingUser, 'status' => 'draft', 'score' => 10],
         ]);
+    }
+
+    public function testMalformedRelatedFilterLeavesItsValidSiblingInEffect(): void
+    {
+        DB::table('posts')->insert(['author_id' => $this->matchingUser, 'status' => 'published', 'score' => 5]);
+
+        $request = Request::create('/users?filter[posts.status][]=draft&filter[posts.score]=5');
+        $users = FilteredUser::filterOnly(request: $request, filterableBy: [
+            'posts.status' => Where::class,
+            'posts.score'  => Range::class,
+        ]);
+
+        $this->assertSame([$this->matchingUser], $users->pluck('id')->all());
+    }
+
+    public function testAnEmptyRelatedListMatchesNoUsers(): void
+    {
+        $request = new Request(['filter' => ['posts.status' => []]]);
+
+        $query = FilteredUser::filterOnly(request: $request, filterableBy: ['posts.status' => WhereIn::class]);
+
+        $this->assertFalse($query->exists());
+    }
+
+    public function testFilteringPostsDoesNotEnableIncludesOrSorting(): void
+    {
+        DB::table('users')->insertGetId([]);
+        $request = Request::create('/users?filter[posts.status]=draft&include=posts&sort=posts.status');
+
+        $query = FilteredUser::filterOnly(request: $request, filterableBy: ['posts.status' => Where::class]);
+
+        $this->assertSame([], $query->getEagerLoads());
+        $this->assertNull($query->getQuery()->orders);
+        $this->assertSame(2, $query->count());
     }
 
     public function testTheSamePostMustMatchBothFilters(): void

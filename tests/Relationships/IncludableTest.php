@@ -14,6 +14,7 @@ use Orchid\Filters\HttpFilter;
 use Orchid\Filters\Tests\Fixtures\Role;
 use Orchid\Filters\Tests\Fixtures\User;
 use Orchid\Filters\Types\Where;
+use Orchid\Filters\Types\WhereIn;
 use PHPUnit\Framework\Attributes\TestWith;
 
 class IncludableTest extends TestCase
@@ -33,6 +34,50 @@ class IncludableTest extends TestCase
             $table->foreignId('user_id');
             $table->foreignId('role_id');
         });
+    }
+
+    public function testPaginationCountsEachUserOnceAcrossMatchingRoles(): void
+    {
+        $first = User::create();
+        $second = User::create();
+        User::create();
+        $first->roles()->attach(Role::create(['name' => 'Editor']));
+        $first->roles()->attach(Role::create(['name' => 'Reviewer']));
+        $second->roles()->attach(Role::create(['name' => 'Editor']));
+
+        request()->replace(['filter' => ['roles.name' => 'Editor,Reviewer'], 'sort' => 'id']);
+
+        $page = User::filter(filterableBy: ['roles.name' => WhereIn::class])->paginate(1, page: 2);
+
+        $this->assertSame(2, $page->total());
+        $this->assertSame($second->getKey(), $page->items()[0]->getKey());
+    }
+
+    public function testIncludingRolesDoesNotEnableFilteringByRoleName(): void
+    {
+        $user = User::create();
+        request()->replace(['include' => 'roles', 'filter' => ['roles.name' => 'Editor']]);
+
+        $result = IncludableUser::filter()->sole();
+
+        $this->assertSame($user->getKey(), $result->getKey());
+        $this->assertTrue($result->relationLoaded('roles'));
+        $this->assertCount(0, $result->roles);
+    }
+
+    public function testRequestedIncludeKeepsTheExistingRestrictionOnNestedUsers(): void
+    {
+        $role = Role::create();
+        $visible = User::create();
+        $role->users()->attach([$visible->getKey(), User::create()->getKey()]);
+
+        request()->replace(['include' => 'roles,roles.users']);
+
+        $result = IncludableUser::with(['roles.users' => fn ($users) => $users->whereKey($visible->getKey())])
+            ->filter()
+            ->whereKey($visible->getKey())->sole();
+
+        $this->assertSame([$visible->getKey()], $result->roles->sole()->users->modelKeys());
     }
 
     public function testIncludesReturnsAListOfUniqueRequestedPaths(): void
