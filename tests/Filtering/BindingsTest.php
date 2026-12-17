@@ -13,6 +13,27 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
 
 class BindingsTest extends TestCase
 {
+    public function testLongCommaSeparatedListKeepsTheFollowingBindingInPosition(): void
+    {
+        $statuses = array_map(static fn (int $number) => "status-$number", range(1, 20000));
+        request()->replace(['filter' => ['status' => implode(',', $statuses), 'score' => 0]]);
+
+        $query = FilteredPost::filter();
+
+        $this->assertSame(count($statuses) + 1, substr_count($query->toSql(), '?'));
+        $this->assertSame([...$statuses, 0], $query->getBindings());
+    }
+
+    public function testNamedListKeysCannotBecomeColumnNamesOrOperators(): void
+    {
+        $request = Request::create('/posts?filter[status][first]=draft&filter[status][not]=public');
+
+        $query = FilteredPost::filter(httpFilter: new HttpFilter($request));
+
+        $this->assertSame('select * from "posts" where "status" in (?, ?)', $query->toSql());
+        $this->assertSame(['draft', 'public'], $query->getBindings());
+    }
+
     public function testLikeBindsTheEntireTermIncludingTheNullByte(): void
     {
         $request = Request::create('/posts?filter[title]=Alpha%00Beta');

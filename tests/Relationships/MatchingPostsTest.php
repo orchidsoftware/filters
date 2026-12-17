@@ -60,9 +60,21 @@ class MatchingPostsTest extends TestCase
         $this->assertSame($expected, $users->get()->pluck('posts_count')->all());
     }
 
+    public function testThePublicSortAliasDoesNotExposeTheAggregateColumn(): void
+    {
+        $allowed = ['best-score' => PublishedScoreSort::class];
+        $request = new Request(['sort' => '-posts_max_score']);
+
+        $query = FilteredUser::filterOnly(request: $request, sortableBy: $allowed)->defaultSort('id');
+
+        $this->assertSame('select * from "users" order by "id" asc', $query->toSql());
+        $this->assertSame([], $query->getBindings());
+    }
+
     /** @param list<int> $scores */
     #[TestWith(['-best-score', [10, 1]])]
     #[TestWith(['best-score', [1, 10]])]
+    #[TestWith(['-best<>score', [10, 1]])]
     public function testCustomAggregateSortUsesOnlyPublishedPosts(string $sort, array $scores): void
     {
         DB::table('posts')->insert([
@@ -75,7 +87,7 @@ class MatchingPostsTest extends TestCase
         $users = FilteredUser::filterOnly(
             request: $request,
             filterableBy: ['posts.status' => Where::class],
-            sortableBy: ['best-score' => PublishedScoreSort::class],
+            sortableBy: ['best-score' => PublishedScoreSort::class, 'best<>score' => PublishedScoreSort::class],
         );
 
         $this->assertSame($scores, $users->get()->pluck('posts_max_score')->all());
