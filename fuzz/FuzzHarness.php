@@ -150,8 +150,16 @@ class FuzzHarness
         // null byte are skipped: SQLite truncates stored values at it, a known
         // class covered by
         // PostEndpointTest::testSearchCannotSilentlySkipRowsStoredWithANullByte.
+        // Any further filter key narrows the result set for its own reasons,
+        // so the oracle only speaks when the search is the sole constraint.
         if (! is_string($needle) || $needle === ''
             || strpbrk($needle, '%_\\') !== false || str_contains($needle, "\x00")) {
+            return;
+        }
+
+        $filters = $request->input('filter');
+
+        if (! is_array($filters) || array_keys($filters) !== ['title']) {
             return;
         }
 
