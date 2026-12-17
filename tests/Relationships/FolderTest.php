@@ -31,12 +31,41 @@ class FolderTest extends TestCase
             $table->string('folder_code')->nullable();
             $table->foreignId('parent_id')->nullable();
         });
-        Schema::create('users', fn (Blueprint $table) => $table->id());
+        Schema::create('users', function (Blueprint $table): void {
+            $table->id();
+            $table->string('name')->default('Amy');
+        });
         Schema::create('notes', function (Blueprint $table): void {
             $table->id();
             $table->morphs('subject');
             $table->string('body');
         });
+    }
+
+    #[TestWith(['Work', 'Report'])]
+    #[TestWith(['Amy', 'Private'])]
+    public function testFilteringAMorphToByACommonFieldKeepsTheCorrectSubjectType(string $name, string $body): void
+    {
+        [$folder, $user] = $this->createSubjectsWithNotes();
+        $this->assertSame($folder->getKey(), $user->getKey());
+        request()->replace(['filter' => ['subject.name' => $name], 'include' => 'subject']);
+
+        $note = Note::filterOnly(filterableBy: ['subject.name' => Where::class], includable: ['subject'])->sole();
+
+        $this->assertSame($body, $note->getAttribute('body'));
+        $this->assertTrue($note->relationLoaded('subject'));
+        $this->assertSame($name, $note->subject?->getAttribute('name'));
+    }
+
+    public function testFilteringTheMorphColumnsDirectlyNeedsNoSubjectQuery(): void
+    {
+        [, $user] = $this->createSubjectsWithNotes();
+        request()->replace(['filter' => ['subject_type' => $user->getMorphClass(), 'subject_id' => $user->getKey()]]);
+        $this->expectsDatabaseQueryCount(1);
+
+        $notes = Note::filterOnly(filterableBy: ['subject_type' => Where::class, 'subject_id' => Where::class]);
+
+        $this->assertSame(['Private'], $notes->pluck('body')->all());
     }
 
     public function testSortingByParentKeepsTheNoteCountAndOnlyTheSelectedFolderColumns(): void

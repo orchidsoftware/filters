@@ -46,6 +46,19 @@ class BookTest extends TestCase
         ]);
     }
 
+    /** @param array<string, string> $filters */
+    #[TestWith([['author.name' => 'Amy', 'editor.name' => 'Ben']])]
+    #[TestWith([['editor.name' => 'Ben', 'author.name' => 'Amy']])]
+    public function testTwoRelationsToTheSameTableKeepTheirOwnConditionsInEitherOrder(array $filters): void
+    {
+        DB::table('books')->insert(['title' => 'Fourth', 'author_code' => 'a', 'editor_code' => 'a']);
+        request()->replace(['filter' => $filters]);
+
+        $books = Book::filterOnly(filterableBy: ['author.name' => Where::class, 'editor.name' => Where::class]);
+
+        $this->assertSame(['Second'], $books->pluck('title')->all());
+    }
+
     /** @param list<string> $expected */
     #[TestWith(['author.name', ['Third', 'Second', 'First']])]
     #[TestWith(['originalAuthor.name', ['First', 'Third', 'Second']])]
