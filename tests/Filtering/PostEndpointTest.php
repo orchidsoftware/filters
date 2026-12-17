@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Orchid\Filters\Tests\Filtering;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
@@ -26,6 +27,7 @@ class PostEndpointTest extends TestCase
             $table->string('status');
             $table->boolean('featured');
             $table->timestamp('published_at')->nullable();
+            $table->timestamps();
             $table->softDeletes();
         });
 
@@ -37,6 +39,70 @@ class PostEndpointTest extends TestCase
         ]);
 
         Route::get('/posts', fn () => ArchivedPost::filter()->defaultSort('id')->paginate(2)->withQueryString());
+    }
+
+    #[TestWith(['-title', 'Delta', 'Beta', 'Alpha'])]
+    #[TestWith(['unknown', 'Beta', 'Alpha', 'Delta'])]
+    public function testCursorNavigationPreservesTheFilterAndOrder(
+        string $sort, string $first, string $second, string $last,
+    ): void {
+        Route::get('/feed', fn () => ArchivedPost::filter()->defaultSort('id')->cursorPaginate(2)->withQueryString());
+
+        $next = $this->getJson('/feed?filter[status]=public&sort='.$sort)
+            ->assertOk()->assertJsonPath('data.0.title', $first)->assertJsonPath('data.1.title', $second)
+            ->json('next_page_url');
+        $this->assertIsString($next);
+
+        $previous = $this->getJson($next)->assertOk()
+            ->assertJsonCount(1, 'data')->assertJsonPath('data.0.title', $last)
+            ->json('prev_page_url');
+        $this->assertIsString($previous);
+
+        $this->getJson($previous)->assertOk()
+            ->assertJsonPath('data.0.title', $first)->assertJsonPath('data.1.title', $second);
+    }
+
+    public function testDetailLookupRespectsTheRequestedFilter(): void
+    {
+        Route::get('/posts/{title}', fn (string $title) => ArchivedPost::filter()->where('title', $title)->firstOrFail());
+
+        $this->getJson('/posts/Beta?filter[status]=public')->assertOk()->assertJsonPath('title', 'Beta');
+        $this->getJson('/posts/Beta?filter[status]=draft')->assertNotFound();
+    }
+
+    public function testRequestedStatusesCannotOverrideTheVisibilityScope(): void
+    {
+        request()->replace(['filter' => ['status' => 'draft,public'], 'sort' => 'title']);
+
+        $posts = ArchivedPost::query()
+            ->withGlobalScope('visible', fn (Builder $query) => $query->where('status', 'public'))
+            ->filter();
+
+        $this->assertSame(['Alpha', 'Beta', 'Delta'], $posts->pluck('title')->all());
+    }
+
+    public function testClonedQueriesKeepIndependentFiltersAndOrders(): void
+    {
+        $base = ArchivedPost::query()->where('featured', false);
+
+        request()->replace(['filter' => ['status' => 'public'], 'sort' => 'title']);
+        $public = $base->clone()->filter();
+
+        request()->replace(['filter' => ['status' => 'draft'], 'sort' => '-title']);
+        $draft = $base->clone()->filter();
+
+        $this->assertSame(['Alpha'], $public->pluck('title')->all());
+        $this->assertSame(['Gamma'], $draft->pluck('title')->all());
+        $this->assertSame(['Alpha', 'Gamma'], $base->orderBy('title')->pluck('title')->all());
+        $this->assertStringEndsWith('order by "title" desc', $draft->toSql());
+    }
+
+    public function testFilteringKeepsTheSoftDeleteCallback(): void
+    {
+        request()->replace(['filter' => ['title' => 'Beta']]);
+
+        $this->assertSame(1, ArchivedPost::filter()->delete());
+        $this->assertSame(['Beta'], ArchivedPost::onlyTrashed()->pluck('title')->all());
     }
 
     public function testNextPageKeepsTheFilterAndDescendingOrder(): void
