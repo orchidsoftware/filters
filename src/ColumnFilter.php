@@ -62,7 +62,7 @@ abstract class ColumnFilter extends QueryFilter
      *
      * @return Builder<TModel>
      */
-    public function run(Builder $builder): Builder
+    final public function run(Builder $builder): Builder
     {
         $path = $this->relationPath($builder->getModel());
 

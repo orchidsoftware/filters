@@ -18,6 +18,7 @@ abstract class QueryFilter
         $this->request = request();
     }
 
+    /** @internal */
     public function forRequest(?Request $request): static
     {
         if ($request === null || $request === $this->request) {

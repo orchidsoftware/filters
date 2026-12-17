@@ -94,7 +94,7 @@ trait Filterable
      * @return Builder<static>
      */
     #[Scope]
-    protected function defaultSort(Builder $builder, string $column, string $direction = 'asc')
+    protected function defaultSort(Builder $builder, string $column, string $direction = 'asc'): Builder
     {
         if (empty($builder->getQuery()->orders)) {
             $builder->orderBy($column, $direction);
