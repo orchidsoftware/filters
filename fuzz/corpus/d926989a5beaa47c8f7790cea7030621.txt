@@ -1,0 +1,1 @@
+0filter[score][from]È5!&filter[score][to]A50:ore
