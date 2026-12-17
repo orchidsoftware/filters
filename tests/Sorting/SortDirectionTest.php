@@ -35,7 +35,7 @@ class SortDirectionTest extends TestCase
 
     public function testNumericJsonKeysWithLeadingZerosRemainObjectKeys(): void
     {
-        request()->replace(['sort' => 'metadata.items.1.01']);
+        request()->replace(['sort' => 'metadata->items->1->01']);
 
         $query = FilteredPost::filter();
 
@@ -54,9 +54,9 @@ class SortDirectionTest extends TestCase
         $this->assertSame('select * from "posts" order by "title" desc', $query->toSql());
     }
 
-    #[TestWith(['metadata.ru.name', 'asc'])]
-    #[TestWith(['-metadata.ru.name', 'desc'])]
-    public function testLegacyJsonSortPreservesTheDirection(string $sort, string $direction): void
+    #[TestWith(['metadata->ru->name', 'asc'])]
+    #[TestWith(['-metadata->ru->name', 'desc'])]
+    public function testJsonSortPreservesTheDirection(string $sort, string $direction): void
     {
         request()->replace(['sort' => $sort]);
 

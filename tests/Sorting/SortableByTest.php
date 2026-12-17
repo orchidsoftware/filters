@@ -55,6 +55,27 @@ class SortableByTest extends TestCase
         ]);
     }
 
+    public function testAnUndeclaredSortCannotOverrideTheDeclaredJsonPath(): void
+    {
+        request()->replace(['sort' => ['metadata.rank', '-metadata->rank']]);
+
+        $filter = new HttpFilter;
+        $names = SortableTestRow::filter(httpFilter: $filter)->pluck('name');
+
+        $this->assertSame('desc', $filter->sortDirection('metadata->rank'));
+        $this->assertSame(['Beta', 'Alpha'], $names->all());
+    }
+
+    public function testSortingByALiteralDotDoesNotMarkTheNestedKeyAsSorted(): void
+    {
+        request()->replace(['sort' => 'metadata->section.name']);
+
+        $filter = new HttpFilter;
+
+        $this->assertSame('asc', $filter->sortDirection('metadata->section.name'));
+        $this->assertNull($filter->sortDirection('metadata->section->name'));
+    }
+
     /** @param list<string> $expected */
     #[TestWith(['metadata->rank', ['Alpha', 'Beta']])]
     #[TestWith(['-metadata->rank', ['Beta', 'Alpha']])]
@@ -68,11 +89,8 @@ class SortableByTest extends TestCase
     }
 
     #[TestWith(['metadata->scores->0', 'asc'])]
-    #[TestWith(['metadata.scores.0', 'asc'])]
-    #[TestWith(['-metadata.scores.0', 'desc'])]
-    #[TestWith(['metadata.scores[0]', 'asc'])]
-    #[TestWith(['metadata->scores[0]', 'asc'])]
-    public function testCurrentAndLegacyUrlsSortByTheFirstScore(string $sort, string $direction): void
+    #[TestWith(['-metadata->scores->0', 'desc'])]
+    public function testSortByTheFirstScore(string $sort, string $direction): void
     {
         request()->replace(['sort' => $sort]);
 
@@ -80,6 +98,19 @@ class SortableByTest extends TestCase
             "order by json_extract(\"metadata\", '$.\"scores\"[0]') $direction",
             SortableTestRow::filter()->toSql(),
         );
+    }
+
+    #[TestWith(['metadata.rank'])]
+    #[TestWith(['metadata.section.name'])]
+    #[TestWith(['metadata.scores.0'])]
+    #[TestWith(['-metadata.scores.0'])]
+    #[TestWith(['metadata.scores[0]'])]
+    #[TestWith(['metadata->scores[0]'])]
+    public function testOnlyDeclaredJsonPathsAreSortable(string $sort): void
+    {
+        request()->replace(['sort' => $sort]);
+
+        $this->assertSame('select * from "sortable_test_rows"', SortableTestRow::filter()->toSql());
     }
 
     public function testCustomSortMustResolveToACallable(): void
@@ -132,9 +163,9 @@ class SortableByTest extends TestCase
         $this->assertSame(['Alpha', 'Beta'], $names->all());
     }
 
-    public function testLegacyDotsSelectTheNestedJsonKey(): void
+    public function testArrowsSelectTheNestedJsonKey(): void
     {
-        request()->replace(['sort' => 'metadata.section.name']);
+        request()->replace(['sort' => 'metadata->section->name']);
 
         $names = SortableTestRow::filter()
             ->defaultSort('id', 'desc')
@@ -160,15 +191,13 @@ class SortableByTest extends TestCase
         $this->assertSame(['Beta', 'Alpha'], $query->pluck('name')->all());
     }
 
-    public function testMixedLegacyPathsMustMatchADeclaredPath(): void
+    public function testALiteralDotDoesNotMatchANestedJsonKey(): void
     {
         request()->replace(['sort' => 'metadata->section.name']);
 
-        $names = SortableTestRow::filterOnly(sortableBy: ['metadata->section->name'])
-            ->defaultSort('id', 'desc')
-            ->pluck('name');
+        $query = SortableTestRow::filterOnly(sortableBy: ['metadata->section->name']);
 
-        $this->assertSame(['Beta', 'Alpha'], $names->all());
+        $this->assertSame('select * from "sortable_test_rows"', $query->toSql());
     }
 
     public function testDeclaredJsonColumnSortsByArrayIndexAtTheStartOfAPath(): void
@@ -181,7 +210,7 @@ class SortableByTest extends TestCase
             'metadata' => '[{"scores":[2]}]',
         ]);
 
-        request()->replace(['sort' => 'metadata.0.scores.0']);
+        request()->replace(['sort' => 'metadata->0->scores->0']);
 
         $names = SortableTestRow::filterOnly(sortableBy: ['metadata->0->scores->0'])
             ->defaultSort('id')
