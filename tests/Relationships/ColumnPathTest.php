@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
+use Illuminate\Database\Query\JoinClause;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -19,8 +20,10 @@ use Orchid\Filters\Attributes\FilterableBy;
 use Orchid\Filters\Attributes\SortableBy;
 use Orchid\Filters\Filterable;
 use Orchid\Filters\Types\DateRange;
+use Orchid\Filters\Types\Like;
 use Orchid\Filters\Types\Range;
 use Orchid\Filters\Types\Where;
+use Orchid\Filters\Types\WhereIn;
 use PHPUnit\Framework\Attributes\TestWith;
 
 class ColumnPathTest extends TestCase
@@ -65,6 +68,17 @@ class ColumnPathTest extends TestCase
             ['id' => 2, 'user_id' => 1, 'city' => 'Paris', 'published' => true, 'score' => 1],
             ['id' => 3, 'user_id' => 2, 'city' => 'Lyon', 'published' => true, 'score' => 5],
         ]);
+    }
+
+    #[TestWith(['A_y'])]
+    #[TestWith(['A%y'])]
+    public function testLikeAcceptsSqlWildcards(string $pattern): void
+    {
+        request()->replace(['filter' => ['name' => $pattern]]);
+
+        $users = SelectorTestUser::filterOnly(filterableBy: ['name' => Like::class]);
+
+        $this->assertSame(['Amy'], $users->pluck('name')->all());
     }
 
     public function testTheFormKeyTakesPrecedenceOverNestedInput(): void
@@ -185,6 +199,30 @@ class ColumnPathTest extends TestCase
         $this->assertSame($expected, $names->all());
     }
 
+    public function testSortingKeepsTheJoinAndBindingsOfTheRelationship(): void
+    {
+        request()->replace(['sort' => 'joinedProfile.city']);
+
+        $names = SelectorTestUser::filterOnly(sortableBy: ['joinedProfile.city'])
+            ->whereIn('name', ['Amy', 'Zoe'])
+            ->pluck('name');
+
+        $this->assertSame(['Amy', 'Zoe'], $names->all());
+    }
+
+    public function testQualifiedColumnsWorkForBothFilteringAndSorting(): void
+    {
+        $column = 'selector_test_users.name';
+        request()->replace(['sort' => $column, 'filter' => [$column => ['Zoe', 'Amy']]]);
+
+        $query = SelectorTestUser::filterOnly(
+            filterableBy: [$column => WhereIn::class],
+            sortableBy: [$column],
+        );
+
+        $this->assertSame(['Amy', 'Zoe'], $query->pluck('name')->all());
+    }
+
     public function testHasOneSortRespectsTheRelationAndPreservesSortPriority(): void
     {
         request()->replace(['sort' => ['profile.city', '-id', '-profile.city']]);
@@ -289,6 +327,16 @@ class ColumnPathTest extends TestCase
         );
     }
 
+    public function testJoinedSelfRelationsRequireACustomSorter(): void
+    {
+        request()->replace(['sort' => 'joinedSibling.city']);
+
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage('Sorting a joined self-relation [joinedSibling] requires a custom sorter.');
+
+        SelectorTestProfile::filterOnly(sortableBy: ['joinedSibling.city']);
+    }
+
     #[TestWith(['profiles.city'])]
     #[TestWith(['owner.name'])]
     #[TestWith(['missing.name'])]
@@ -371,6 +419,17 @@ class SelectorTestUser extends Model
     protected $table = 'selector_test_users';
 
     /** @return HasOne<SelectorTestProfile, $this> */
+    public function joinedProfile(): HasOne
+    {
+        return $this->hasOne(SelectorTestProfile::class, 'user_id')
+            ->join('selector_test_users as owners', function (JoinClause $join): void {
+                $join->on('owners.id', '=', 'selector_test_profiles.user_id')->where('owners.name', '!=', 'Max');
+            })
+            ->whereNotNull('owners.name')
+            ->where('published', true);
+    }
+
+    /** @return HasOne<SelectorTestProfile, $this> */
     public function orderedProfile(): HasOne
     {
         return $this->hasOne(SelectorTestProfile::class, 'user_id')
@@ -409,6 +468,12 @@ class SelectorTestProfile extends Model
     use Filterable;
 
     protected $table = 'selector_test_profiles';
+
+    /** @return HasOne<SelectorTestProfile, $this> */
+    public function joinedSibling(): HasOne
+    {
+        return $this->publishedSibling()->join('selector_test_users', 'selector_test_users.id', 'selector_test_profiles.user_id');
+    }
 
     /** @return HasOne<SelectorTestProfile, $this> */
     public function publishedSibling(): HasOne

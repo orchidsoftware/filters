@@ -11,7 +11,7 @@ use Traversable;
 
 /**
  * @phpstan-type FilterItem QueryFilter|class-string<QueryFilter>
- * @phpstan-type FilterSet iterable<FilterItem>|class-string<Traversable<array-key, FilterItem>>
+ * @phpstan-type FilterSet iterable<array-key, FilterItem>|class-string<Traversable<array-key, FilterItem>>
  */
 trait Filterable
 {
@@ -35,11 +35,7 @@ trait Filterable
     ): Builder {
         $http = ($httpFilter ?? new HttpFilter)->withOptions($filterableBy, $sortableBy, $includable);
 
-        $query = $http->build($builder);
-
-        return $filters === null
-            ? $query
-            : $this->filterOnly($query, $filters, $http->request());
+        return $http->build($builder, $this->filtersForRequest($filters ?? [], $http->request()));
     }
 
     /**
@@ -62,27 +58,9 @@ trait Filterable
         array $sortableBy = [],
         array $includable = [],
     ): Builder {
-        $builder = $filterableBy || $sortableBy || $includable
-            ? (new HttpFilter($request))
-                ->withOptions($filterableBy, $sortableBy, $includable)
-                ->build($query)
-            : $query;
-
-        foreach ($this->resolveFilters($filters) as $filter) {
-            $filter = is_string($filter) ? app()->get($filter) : $filter;
-
-            // A caller may reuse the same filter instance with a different request.
-            $original = $filter->request;
-            $filter->request = $request ?? $original;
-
-            try {
-                $builder = $filter->filter($builder);
-            } finally {
-                $filter->request = $original;
-            }
-        }
-
-        return $builder;
+        return (new HttpFilter($request))
+            ->withOptions($filterableBy, $sortableBy, $includable)
+            ->build($query, $this->filtersForRequest($filters, $request));
     }
 
     /**
@@ -100,11 +78,25 @@ trait Filterable
     /**
      * @param FilterSet $filters
      *
-     * @return iterable<FilterItem>
+     * @return iterable<array-key, FilterItem>
      */
     private function resolveFilters(iterable|string $filters): iterable
     {
         return is_string($filters) ? app()->get($filters) : $filters;
+    }
+
+    /**
+     * @param FilterSet $filters
+     *
+     * @return iterable<QueryFilter>
+     */
+    private function filtersForRequest(iterable|string $filters, ?Request $request): iterable
+    {
+        foreach ($this->resolveFilters($filters) as $filter) {
+            $filter = is_string($filter) ? app()->get($filter) : $filter;
+
+            yield $filter->forRequest($request);
+        }
     }
 
     /**

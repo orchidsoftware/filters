@@ -12,20 +12,12 @@ use PHPUnit\Framework\Attributes\TestWith;
 
 class SortDirectionTest extends TestCase
 {
-    public function testTheFirstClickSortsAscendingAndSubsequentClicksToggleDirection(): void
+    public function testAnUnsortedColumnHasNoDirection(): void
     {
-        $request = new Request;
-        $filter = new HttpFilter($request);
+        $filter = new HttpFilter(new Request(['sort' => 'name']));
 
-        $this->assertTrue($filter->isSort());
-        $this->assertSame('title', $filter->revertSort('title'));
-
-        $request->replace(['sort' => 'title']);
-        $this->assertFalse($filter->isSort());
-        $this->assertSame('-title', $filter->revertSort('title'));
-
-        $request->replace(['sort' => '-title']);
-        $this->assertSame('title', $filter->revertSort('title'));
+        $this->assertFalse($filter->isSortedBy('title'));
+        $this->assertNull($filter->sortDirection('title'));
     }
 
     #[TestWith(['title', 'asc'])]
@@ -36,8 +28,8 @@ class SortDirectionTest extends TestCase
 
         $query = FilteredPost::filter(httpFilter: $filter);
 
-        $this->assertTrue($filter->isSort('title'));
-        $this->assertSame($direction, $filter->getSort('title'));
+        $this->assertTrue($filter->isSortedBy('title'));
+        $this->assertSame($direction, $filter->sortDirection('title'));
         $this->assertStringContainsString('order by "title" '.$direction, $query->toSql());
     }
 
@@ -68,7 +60,10 @@ class SortDirectionTest extends TestCase
     {
         request()->replace(['sort' => $sort]);
 
-        $query = FilteredPost::filter();
+        $filter = new HttpFilter;
+        $query = FilteredPost::filter(httpFilter: $filter);
+        $this->assertTrue($filter->isSortedBy('metadata->ru->name'));
+        $this->assertSame($direction, $filter->sortDirection('metadata->ru->name'));
 
         $this->assertStringContainsString(
             "order by json_extract(\"metadata\", '$.\"ru\".\"name\"') $direction",

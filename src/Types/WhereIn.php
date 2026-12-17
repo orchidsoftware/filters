@@ -15,7 +15,9 @@ class WhereIn extends ColumnFilter
     public function value(): ?Collection
     {
         $value = $this->input();
-        $values = is_string($value) ? Str::of($value)->explode(',') : Collection::wrap($value);
+        $values = is_string($value)
+            ? Str::of($value)->explode(',')->map(static fn (string $item) => trim($item))
+            : Collection::wrap($value);
 
         return $value === null || $values->contains(fn (mixed $item) => is_array($item)) ? null : $values;
     }

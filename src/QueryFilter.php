@@ -11,12 +11,23 @@ use Illuminate\Support\Str;
 
 abstract class QueryFilter
 {
-    /** @var Request */
-    public $request;
+    public Request $request;
 
     public function __construct()
     {
         $this->request = request();
+    }
+
+    public function forRequest(?Request $request): static
+    {
+        if ($request === null || $request === $this->request) {
+            return $this;
+        }
+
+        $filter = clone $this;
+        $filter->request = $request;
+
+        return $filter;
     }
 
     /**

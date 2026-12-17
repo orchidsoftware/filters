@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Orchid\Filters\Tests\Filtering;
 
 use Illuminate\Http\Request;
+use LogicException;
 use Orchestra\Testbench\TestCase;
 use Orchid\Filters\HttpFilter;
 use Orchid\Filters\Tests\Fixtures\FilteredPost;
@@ -14,6 +15,16 @@ use RuntimeException;
 
 class HttpFilterTest extends TestCase
 {
+    public function testInvalidFilterBindingsIdentifyTheColumn(): void
+    {
+        app()->bind(Where::class, fn () => new Request);
+
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage('Filter [author_id] must resolve to a QueryFilter.');
+
+        FilteredPost::filter();
+    }
+
     public function testFailedFiltersRestoreTheirOriginalRequest(): void
     {
         $filter = new class('title') extends Where
@@ -72,8 +83,8 @@ class HttpFilterTest extends TestCase
 
         $filter = new HttpFilter($request);
 
-        $this->assertSame(0, $filter->getFilter('author_id'));
-        $this->assertSame('desc', $filter->getSort('title'));
+        $this->assertSame(0, $filter->filterValue('author_id'));
+        $this->assertSame('desc', $filter->sortDirection('title'));
 
         $request->replace([
             'filter' => ['author_id' => 42],
@@ -88,9 +99,8 @@ class HttpFilterTest extends TestCase
         );
 
         $this->assertSame([42], $query->getBindings());
-        $this->assertSame(42, $filter->getFilter('author_id'));
-        $this->assertSame('asc', $filter->getSort('title'));
-        $this->assertSame('-title', $filter->revertSort('title'));
+        $this->assertSame(42, $filter->filterValue('author_id'));
+        $this->assertSame('asc', $filter->sortDirection('title'));
     }
 
     public function testReusingTheFilterAfterRemovingTheSortRestoresTheDefaultOrder(): void
@@ -104,7 +114,7 @@ class HttpFilterTest extends TestCase
 
         $second = FilteredPost::filter(httpFilter: $filter)->defaultSort('id');
 
-        $this->assertFalse($filter->isSort('title'));
+        $this->assertFalse($filter->isSortedBy('title'));
         $this->assertSame('select * from "posts" order by "title" desc', $first->toSql());
         $this->assertSame('select * from "posts" order by "id" asc', $second->toSql());
     }
@@ -119,6 +129,16 @@ class HttpFilterTest extends TestCase
         $query = FilteredPost::filter([PostLocaleFilter::class], $filter);
 
         $this->assertSame([42, 'fr'], $query->getBindings());
+    }
+
+    public function testFilterUsesTheCurrentRequestWithoutOverwritingTheOriginal(): void
+    {
+        $locale = new PostLocaleFilter;
+        $locale->request = Request::create('/', server: ['HTTP_X_LOCALE' => 'de']);
+        request()->headers->set('X-Locale', 'fr');
+
+        $this->assertSame(['fr'], FilteredPost::filter([$locale])->getBindings());
+        $this->assertSame(['de'], FilteredPost::filterOnly([$locale])->getBindings());
     }
 
     public function testAnInjectedRequestDoesNotLeakIntoTheNextUseOfAFilter(): void
@@ -166,7 +186,7 @@ class HttpFilterTest extends TestCase
         $filter = new HttpFilter;
         $city = new Where('profile.city');
 
-        $this->assertNull($filter->getFilter('profile.city'));
+        $this->assertNull($filter->filterValue('profile.city'));
         $this->assertNull($city->value());
     }
 
@@ -177,7 +197,7 @@ class HttpFilterTest extends TestCase
 
         $request->replace(['filter' => ['profile.city' => 'Lyon']]);
 
-        $this->assertSame('Lyon', $filter->getFilter('profile.city'));
+        $this->assertSame('Lyon', $filter->filterValue('profile.city'));
     }
 }
 
