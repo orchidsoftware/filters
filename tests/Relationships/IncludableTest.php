@@ -18,6 +18,7 @@ use Orchid\Filters\Tests\Fixtures\User;
 use Orchid\Filters\Types\Where;
 use Orchid\Filters\Types\WhereIn;
 use PHPUnit\Framework\Attributes\TestWith;
+use RuntimeException;
 
 class IncludableTest extends TestCase
 {
@@ -37,6 +38,66 @@ class IncludableTest extends TestCase
             $table->foreignId('role_id');
             $table->string('location')->nullable();
         });
+    }
+
+    public function testUnlistedPathsCannotInvokeAnApplicationMethodAsARelation(): void
+    {
+        $user = User::create();
+        request()->replace([
+            'filter'  => ['rebuildIndex.id' => 1, 'id' => $user->getKey()],
+            'sort'    => ['-rebuildIndex.id', 'id'],
+            'include' => 'rebuildIndex,roles',
+        ]);
+
+        $result = IndexedUser::filter()->sole()->loadIncludes();
+
+        $this->assertSame(['roles'], array_keys($result->getRelations()));
+    }
+
+    public function testReusingTheSameRequestWithFewerPermissionsDropsAllRestrictedPaths(): void
+    {
+        $request = Request::create('/users?filter[roles.name]=Editor&sort=-id&include=roles.users');
+        $filter = new HttpFilter($request);
+
+        $full = User::filter(
+            httpFilter: $filter,
+            filterableBy: ['roles.name' => Where::class],
+            sortableBy: ['id'],
+            includable: ['roles.users'],
+        );
+        $limited = User::filter(httpFilter: $filter, filterableBy: [], sortableBy: [], includable: ['roles']);
+
+        $this->assertSame(['Editor'], $full->getBindings());
+        $this->assertStringEndsWith('order by "id" desc', $full->toSql());
+        $this->assertArrayHasKey('roles.users', $full->getEagerLoads());
+        $this->assertSame('select * from "users"', $limited->toSql());
+        $this->assertSame([], $limited->getBindings());
+        $this->assertSame([], $limited->getEagerLoads());
+    }
+
+    public function testPaginatingFilteredMembersKeepsThePivotOfTheRequestedRole(): void
+    {
+        $editor = Role::create();
+        $reviewer = Role::create();
+        $first = User::create();
+        $second = User::create();
+        $editor->users()->attach($first, ['location' => 'Paris']);
+        $editor->users()->attach($second, ['location' => 'Berlin']);
+        $reviewer->users()->attach($first, ['location' => 'Oslo']);
+        $editor->users()->attach(User::create());
+
+        request()->replace(['filter' => ['users.id' => [$first->getKey(), $second->getKey()]], 'sort' => '-users.id']);
+
+        $page = $editor->users()->withPivot('location')
+            ->filterOnly(filterableBy: ['users.id' => WhereIn::class], sortableBy: ['users.id'])
+            ->paginate(1, page: 2);
+
+        $this->assertSame(2, $page->total());
+        $member = $page->items()[0];
+        $this->assertSame($first->getKey(), $member->getKey());
+        $pivot = $member->getRelation('pivot');
+        $this->assertInstanceOf(Pivot::class, $pivot);
+        $this->assertSame('Paris', $pivot->getAttribute('location'));
     }
 
     public function testFilteringAComputedCountAndMatchingRolesReturnsEachUserOnce(): void
@@ -422,3 +483,11 @@ class InheritedIncludesUser extends IncludableUser {}
 
 #[Includable([])]
 class NoIncludesUser extends IncludableUser {}
+
+class IndexedUser extends IncludableUser
+{
+    public function rebuildIndex(): void
+    {
+        throw new RuntimeException('Request parameters must not invoke application methods.');
+    }
+}
