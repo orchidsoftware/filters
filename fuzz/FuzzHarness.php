@@ -203,8 +203,10 @@ class FuzzHarness
     /**
      * Replace every piece of filter data with same-shaped junk. Comma counts
      * and emptiness are preserved, so the query structure cannot change, only
-     * the content that gets bound. Sort, include and probe are selectors over
-     * developer whitelists, not data, and stay untouched.
+     * the content that gets bound. Whitespace-only segments stay empty: the
+     * library legitimately drops blank bounds (filled()). Sort, include and
+     * probe are selectors over developer whitelists, not data, and stay
+     * untouched.
      *
      * @param array<array-key, mixed> $params
      *
@@ -234,7 +236,7 @@ class FuzzHarness
         }
 
         return implode(',', array_map(
-            static fn (string $segment): string => str_repeat('x', strlen($segment)),
+            static fn (string $segment): string => trim($segment) === '' ? '' : str_repeat('x', strlen($segment)),
             explode(',', $value),
         ));
     }
