@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Fuzz;
 
 use Error;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -25,7 +26,7 @@ use Symfony\Component\HttpFoundation\Request as SymfonyRequest;
  */
 class FuzzHarness
 {
-    private const int SCENARIO_COUNT = 7;
+    private const int SCENARIO_COUNT = 10;
 
     /**
      * Titles seeded into the posts table. The LIKE oracle compares query
@@ -94,19 +95,71 @@ class FuzzHarness
             3       => FuzzProfile::filter(),
             4       => FuzzUser::filter([FuzzNameFilter::class]),
             5       => (new FuzzSanitizingHttpFilter($request))->build(FuzzPost::query()),
+            6       => null,
+            7       => $this->exercisesProtectedRows(),
+            8       => FuzzPost::filterOnly(sortableBy: ['title' => FuzzTitleSorter::class, 'score']),
+            9       => FuzzUser::filterOnly([FuzzNameFilter::class], request: $request,
+                filterableBy: ['name' => Like::class], sortableBy: ['name'], includable: ['posts']),
             default => null,
         };
 
         if ($query === null) {
-            FuzzProfile::query()->firstOrFail()->loadIncludes();
+            if ($scenario === 6) {
+                FuzzProfile::query()->firstOrFail()->loadIncludes();
+            }
 
             return;
         }
 
-        $rows = $query->get();
+        try {
+            $rows = $query->get();
+        } finally {
+            if ($scenario === 7) {
+                DB::table('posts')->where('title', 'Trashed Probe')->delete();
+            }
+        }
 
         if ($scenario === 0) {
             $this->assertLikeMatches($request, $rows);
+        }
+
+        if ($scenario === 7) {
+            $this->assertProtectedRowsStayHidden($rows);
+        }
+    }
+
+    /**
+     * Filter an archive that soft-deletes and hides rows. A trashed probe row
+     * is inserted for every run and removed afterwards.
+     *
+     * @return Builder<ArchivedFuzzPost>
+     */
+    private function exercisesProtectedRows(): Builder
+    {
+        DB::table('posts')->insert([
+            'title'      => 'Trashed Probe',
+            'status'     => 'public',
+            'featured'   => 0,
+            'score'      => 1,
+            'deleted_at' => '2026-01-01 00:00:00',
+        ]);
+
+        return ArchivedFuzzPost::filter();
+    }
+
+    /**
+     * @param iterable<int, ArchivedFuzzPost> $rows
+     */
+    private function assertProtectedRowsStayHidden(iterable $rows): void
+    {
+        foreach ($rows as $row) {
+            if ($row->status === 'secret' || $row->title === 'Trashed Probe') {
+                throw new Error(sprintf(
+                    'Scope bypass: protected row [%s / %s] is visible to the user.',
+                    $row->title,
+                    $row->status,
+                ));
+            }
         }
     }
 
@@ -224,6 +277,7 @@ class FuzzHarness
             $table->timestamp('created_at')->nullable();
             $table->text('metadata')->nullable();
             $table->integer('author_id')->nullable();
+            $table->timestamp('deleted_at')->nullable();
         });
 
         Schema::create('profiles', function ($table): void {

@@ -1,0 +1,1 @@
+7filter[title]=Trashed&filter[trashed]=with

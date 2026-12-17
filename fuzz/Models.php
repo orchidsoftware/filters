@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Orchid\Filters\Attributes\FilterableBy;
 use Orchid\Filters\Attributes\Includable;
 use Orchid\Filters\Attributes\SortableBy;
@@ -113,6 +114,43 @@ class FuzzNameFilter extends QueryFilter
     public function run(Builder $builder): Builder
     {
         return $builder->where('name', $this->request->input('name'));
+    }
+}
+
+class FuzzTitleSorter
+{
+    /**
+     * @param Builder<covariant Model> $builder
+     * @param 'asc'|'desc'             $direction
+     */
+    public function __invoke(Builder $builder, string $property, string $direction): Builder
+    {
+        return $builder->orderBy('title', $direction)->orderBy('id', $direction);
+    }
+}
+
+class FuzzTrashedFilter extends QueryFilter
+{
+    public function parameters(): array
+    {
+        return [];
+    }
+
+    public function run(Builder $builder): Builder
+    {
+        return $builder;
+    }
+}
+
+class ArchivedFuzzPost extends FuzzPost
+{
+    use SoftDeletes;
+
+    protected static function booted(): void
+    {
+        static::addGlobalScope('visible', static function (Builder $builder): void {
+            $builder->where('status', '!=', 'secret');
+        });
     }
 }
 

@@ -1,0 +1,1 @@
+8sort[]=-title&sort[]=score&filter[featured]=1
