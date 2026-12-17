@@ -169,6 +169,8 @@ class HttpFilterTest extends TestCase
         request()->headers->set('X-Locale', 'fr');
 
         $this->assertSame(['fr'], FilteredPost::filter([$locale])->getBindings());
+        $this->assertSame(['fr'], FilteredPost::filter([$locale], new HttpFilter)->getBindings());
+        $this->assertSame(['fr'], (new HttpFilter)->build(FilteredPost::query(), [$locale])->getBindings());
         $this->assertSame(['de'], FilteredPost::filterOnly([$locale])->getBindings());
     }
 

@@ -33,11 +33,16 @@ class HttpFilter
     /** @var list<string>|null */
     private ?array $includable = null;
 
-    public function __construct(protected ?Request $request = null) {}
+    protected Request $request;
+
+    public function __construct(?Request $request = null)
+    {
+        $this->request = $request ?? request();
+    }
 
     public function request(): Request
     {
-        return $this->request ?? request();
+        return $this->request;
     }
 
     /**
@@ -95,7 +100,22 @@ class HttpFilter
      */
     public function build(Builder $builder, iterable $filters = []): Builder
     {
-        $query = $this->applyFilters($builder, $filters);
+        return $this->buildWithRequest($builder, $filters, $this->request());
+    }
+
+    /**
+     * @internal A null request preserves the request of each filter passed to filterOnly().
+     *
+     * @template TModel of Model
+     *
+     * @param Builder<TModel>                 $builder
+     * @param iterable<array-key, FilterItem> $filters
+     *
+     * @return Builder<TModel>
+     */
+    public function buildWithRequest(Builder $builder, iterable $filters, ?Request $request): Builder
+    {
+        $query = $this->applyFilters($builder, $filters, $request);
         $this->addSortsToQuery($query);
 
         $includes = $this->includes($query->getModel());
@@ -173,13 +193,13 @@ class HttpFilter
      *
      * @return Builder<TModel>
      */
-    private function applyFilters(Builder $builder, iterable $filters): Builder
+    private function applyFilters(Builder $builder, iterable $filters, ?Request $request): Builder
     {
         $query = $builder;
         $relations = [];
 
         foreach ($this->filters($builder->getModel(), $filters) as $filter) {
-            $filter = $filter->forRequest($this->request);
+            $filter = $filter->forRequest($request);
             $path = $filter instanceof ColumnFilter ? $filter->relationPath($query->getModel()) : null;
 
             if ($path === null) {

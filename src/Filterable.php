@@ -34,7 +34,7 @@ trait Filterable
         ?array $sortableBy = null,
         ?array $includable = null,
     ): Builder {
-        $httpFilter ??= new HttpFilter(request());
+        $httpFilter ??= new HttpFilter;
 
         return $httpFilter->withOptions($filterableBy, $sortableBy, $includable)
             ->build($builder, $this->resolveFilters($filters ?? []));
@@ -62,7 +62,7 @@ trait Filterable
     ): Builder {
         return (new HttpFilter($request))
             ->withOptions($filterableBy, $sortableBy, $includable)
-            ->build($query, $this->resolveFilters($filters));
+            ->buildWithRequest($query, $this->resolveFilters($filters), $request);
     }
 
     /**
