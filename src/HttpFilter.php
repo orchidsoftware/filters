@@ -16,6 +16,7 @@ use Orchid\Filters\Attributes\Includable;
 use Orchid\Filters\Attributes\SortableBy;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
+/** @phpstan-type FilterItem QueryFilter|class-string<QueryFilter> */
 class HttpFilter
 {
     /**
@@ -32,16 +33,11 @@ class HttpFilter
     /** @var list<string>|null */
     private ?array $includable = null;
 
-    protected Request $request;
-
-    public function __construct(?Request $request = null)
-    {
-        $this->request = $request ?? request();
-    }
+    public function __construct(protected ?Request $request = null) {}
 
     public function request(): Request
     {
-        return $this->request;
+        return $this->request ?? request();
     }
 
     /**
@@ -92,8 +88,8 @@ class HttpFilter
     /**
      * @template TModel of Model
      *
-     * @param Builder<TModel>       $builder
-     * @param iterable<QueryFilter> $filters
+     * @param Builder<TModel>                 $builder
+     * @param iterable<array-key, FilterItem> $filters
      *
      * @return Builder<TModel>
      */
@@ -144,7 +140,7 @@ class HttpFilter
     }
 
     /**
-     * @param iterable<QueryFilter> $filters
+     * @param iterable<array-key, FilterItem> $filters
      *
      * @return iterable<QueryFilter>
      */
@@ -161,17 +157,19 @@ class HttpFilter
                 throw new LogicException("Filter [$column] must resolve to a QueryFilter.");
             }
 
-            yield $filter->forRequest($this->request);
+            yield $filter;
         }
 
-        yield from $filters;
+        foreach ($filters as $filter) {
+            yield is_string($filter) ? app()->get($filter) : $filter;
+        }
     }
 
     /**
      * @template TModel of Model
      *
-     * @param Builder<TModel>       $builder
-     * @param iterable<QueryFilter> $filters
+     * @param Builder<TModel>                 $builder
+     * @param iterable<array-key, FilterItem> $filters
      *
      * @return Builder<TModel>
      */
@@ -181,6 +179,7 @@ class HttpFilter
         $relations = [];
 
         foreach ($this->filters($builder->getModel(), $filters) as $filter) {
+            $filter = $filter->forRequest($this->request);
             $path = $filter instanceof ColumnFilter ? $filter->relationPath($query->getModel()) : null;
 
             if ($path === null) {
