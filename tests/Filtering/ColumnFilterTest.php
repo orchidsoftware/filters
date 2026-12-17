@@ -162,7 +162,9 @@ class ColumnFilterTest extends TestCase
     #[TestWith(['score', ['min' => 1, 'max' => 5]])]
     #[TestWith(['score', ['from' => [10]]])]
     #[TestWith(['score', ['to' => []]])]
-    #[TestWith(['score', '10'])]
+    #[TestWith(['score', ''])]
+    #[TestWith(['published_at', '   '])]
+    #[TestWith(['created_at', ['from' => '2026-01-15']])]
     #[TestWith(['score', [[2], 10]])]
     #[TestWith(['score', ['from' => [], 'to' => 0]])]
     #[TestWith(['score', [2]])]
@@ -206,6 +208,31 @@ class ColumnFilterTest extends TestCase
         request()->replace(['filter' => ['status' => 0]]);
 
         $this->assertSame([0], FilteredPost::filter()->getBindings());
+    }
+
+    #[TestWith(['10'])]
+    #[TestWith([0])]
+    public function testASingleScoreMatchesExactly(string|int $score): void
+    {
+        request()->replace(['filter' => ['score' => $score]]);
+
+        $query = FilteredPost::filter();
+
+        $this->assertSame('select * from "posts" where "score" = ?', $query->toSql());
+        $this->assertSame([$score], $query->getBindings());
+    }
+
+    public function testASinglePublicationDateMatchesTheCalendarDay(): void
+    {
+        request()->replace(['filter' => ['published_at' => new DateTimeImmutable('2026-01-15 12:00')]]);
+
+        $query = FilteredPost::filter();
+
+        $this->assertStringContainsString(
+            'where strftime(\'%Y-%m-%d\', "published_at") = cast(? as text)',
+            $query->toSql(),
+        );
+        $this->assertSame(['2026-01-15'], $query->getBindings());
     }
 
     /** @param array{from: int, to: int} $bounds */

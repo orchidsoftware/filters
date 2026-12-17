@@ -37,6 +37,7 @@ use Orchid\Filters\Attributes\FilterableBy;
 use Orchid\Filters\Attributes\Includable;
 use Orchid\Filters\Attributes\SortableBy;
 use Orchid\Filters\Filterable;
+use Orchid\Filters\Types\DateRange;
 use Orchid\Filters\Types\Like;
 use Orchid\Filters\Types\Range;
 use Orchid\Filters\Types\Where;
@@ -45,6 +46,7 @@ use Orchid\Filters\Types\Where;
     'name' => Like::class,
     'status' => Where::class,
     'price' => Range::class,
+    'created_at' => DateRange::class,
 ])]
 #[SortableBy(['name', 'price'])]
 #[Includable(['category'])]
@@ -103,7 +105,15 @@ because it expects a single value. Other filters still apply.
 
 ### Filtering by a range
 
-Use `from` and `to` for both numbers and dates. Each bound is inclusive. You may omit either one.
+Pass a single value to `Range` to match an exact price. With `DateRange`, a single date matches the entire
+calendar day, regardless of the time.
+
+```http
+GET /products?filter[price]=50
+GET /products?filter[created_at]=2026-01-15
+```
+
+Use `from` and `to` for an inclusive range of numbers or dates. You may omit either bound.
 
 ```http
 GET /products?filter[price][from]=10
