@@ -331,7 +331,9 @@ URL parameters are untrusted input, so the pipeline is continuously fuzzed with
 strings through `parse_str` into a real SQLite database across several models, whitelists and custom
 filters. Only the documented 400 abort from `sanitize()` is expected; any `QueryException`, `TypeError`
 or warning is a bug. A differential oracle additionally checks that a `Like` search returns exactly the
-rows containing the term, catching silent truncation without waiting for an exception.
+rows containing the term, catching silent truncation without waiting for an exception. A second
+differential oracle rebuilds every query with canary data of identical shape and requires byte-identical
+SQL, so user input can only ever reach the statement as a bound parameter, never as interpolated text.
 
 Run it locally:
 

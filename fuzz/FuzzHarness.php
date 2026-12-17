@@ -69,7 +69,8 @@ class FuzzHarness
     {
         $scenario = $input === '' ? 0 : (ord($input[0]) - 48) % self::SCENARIO_COUNT;
 
-        $request = Request::create('/fuzz', SymfonyRequest::METHOD_GET, self::parseQuery(substr($input, 1)));
+        $params = self::parseQuery(substr($input, 1));
+        $request = Request::create('/fuzz', SymfonyRequest::METHOD_GET, $params);
         app()->instance('request', $request);
 
         $filter = new HttpFilter($request);
@@ -83,7 +84,48 @@ class FuzzHarness
             HttpFilter::sanitize($probe);
         }
 
-        $query = match ($scenario) {
+        $query = $this->pipeline($scenario, $request);
+
+        if ($query === null) {
+            if ($scenario === 6) {
+                FuzzProfile::query()->firstOrFail()->loadIncludes();
+            }
+
+            return;
+        }
+
+        // Security oracle: the identical pipeline fed with canary data of the
+        // same shape must compile to byte-identical SQL. A difference means
+        // user input was interpolated into the statement instead of bound.
+        $canary = $this->pipeline($scenario, Request::create('/fuzz', SymfonyRequest::METHOD_GET, self::canaryized($params)));
+        app()->instance('request', $request);
+        $this->assertUserInputStaysBound($query, $canary);
+
+        try {
+            $rows = $query->get();
+        } finally {
+            if ($scenario === 7) {
+                DB::table('posts')->where('title', 'Trashed Probe')->delete();
+            }
+        }
+
+        if ($scenario === 0) {
+            $this->assertLikeMatches($request, $rows);
+        }
+
+        if ($scenario === 7) {
+            $this->assertProtectedRowsStayHidden($rows);
+        }
+    }
+
+    /**
+     * Build the query of one scenario against the given request.
+     */
+    private function pipeline(int $scenario, Request $request): ?Builder
+    {
+        app()->instance('request', $request);
+
+        return match ($scenario) {
             0 => FuzzPost::filter(),
             1 => FuzzPost::filterOnly(filterableBy: [
                 'title'              => Like::class,
@@ -102,30 +144,6 @@ class FuzzHarness
                 filterableBy: ['name' => Like::class], sortableBy: ['name'], includable: ['posts']),
             default => null,
         };
-
-        if ($query === null) {
-            if ($scenario === 6) {
-                FuzzProfile::query()->firstOrFail()->loadIncludes();
-            }
-
-            return;
-        }
-
-        try {
-            $rows = $query->get();
-        } finally {
-            if ($scenario === 7) {
-                DB::table('posts')->where('title', 'Trashed Probe')->delete();
-            }
-        }
-
-        if ($scenario === 0) {
-            $this->assertLikeMatches($request, $rows);
-        }
-
-        if ($scenario === 7) {
-            $this->assertProtectedRowsStayHidden($rows);
-        }
     }
 
     /**
@@ -174,18 +192,75 @@ class FuzzHarness
             return $params;
         }
 
-        $previous = set_error_handler(static function (): bool {
-            // PHP-core query-string parsing limits are not part of the library contract.
-            return true;
-        });
+        // PHP-core query-string parsing limits are not part of the library
+        // contract. The error-control operator silences them without churning
+        // error handlers, which leaks memory on every call under PHP 8.5.
+        @parse_str($queryString, $params);
 
-        try {
-            parse_str($queryString, $params);
-        } finally {
-            set_error_handler($previous);
+        return $params;
+    }
+
+    /**
+     * Replace every piece of filter data with same-shaped junk. Comma counts
+     * and emptiness are preserved, so the query structure cannot change, only
+     * the content that gets bound. Sort, include and probe are selectors over
+     * developer whitelists, not data, and stay untouched.
+     *
+     * @param array<array-key, mixed> $params
+     *
+     * @return array<array-key, mixed>
+     */
+    private static function canaryized(array $params): array
+    {
+        foreach ($params as $key => $value) {
+            if ($key === 'sort' || $key === 'include' || $key === 'probe') {
+                continue;
+            }
+
+            $params[$key] = self::canaryValue($value);
         }
 
         return $params;
+    }
+
+    private static function canaryValue(mixed $value): mixed
+    {
+        if (is_array($value)) {
+            return array_map(self::canaryValue(...), $value);
+        }
+
+        if (! is_string($value)) {
+            return $value;
+        }
+
+        return implode(',', array_map(
+            static fn (string $segment): string => str_repeat('x', strlen($segment)),
+            explode(',', $value),
+        ));
+    }
+
+    /**
+     * Security oracle: user data may enter the query only as a bound parameter.
+     * If any input were interpolated into the SQL text, the canary build would
+     * compile to a different string.
+     */
+    private function assertUserInputStaysBound(Builder $query, Builder $canary): void
+    {
+        $sql = $query->toSql();
+        $canarySql = $canary->toSql();
+
+        // Self-relation subqueries share an incremental alias counter that
+        // depends on build order, not on user input.
+        $sql = preg_replace('/laravel_reserved_\d+/', 'laravel_reserved_N', $sql);
+        $canarySql = preg_replace('/laravel_reserved_\d+/', 'laravel_reserved_N', $canarySql);
+
+        if ($sql !== $canarySql) {
+            throw new Error(sprintf(
+                "User input reached the SQL text instead of a binding.\nWith input:  %s\nWith canary: %s",
+                $sql,
+                $canarySql,
+            ));
+        }
     }
 
     /**
