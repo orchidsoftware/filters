@@ -8,7 +8,6 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Reflector;
 use Illuminate\Support\Str;
 use LogicException;
@@ -227,9 +226,7 @@ class HttpFilter
             static fn (string $sort, int|string $key): bool => is_string($key),
         );
 
-        $columns = $columns->mapWithKeys(
-            static fn (string $property) => [$property => ColumnPath::normalizeJsonPath($property)],
-        );
+        $columns = $columns->flip();
 
         foreach ($sorts as $property => $direction) {
             $property = (string) $property;
@@ -237,11 +234,9 @@ class HttpFilter
 
             if ($customSort !== null) {
                 $this->applyCustomSort($builder, $customSort, $property, $direction);
-
-                continue;
+            } elseif ($columns->has($property)) {
+                $this->applyColumnSort($builder, $property, $direction);
             }
-
-            $this->applyColumnSort($builder, $columns, $property, $direction);
         }
     }
 
@@ -267,31 +262,14 @@ class HttpFilter
     /**
      * @template TModel of Model
      *
-     * @param Builder<TModel>               $query
-     * @param Collection<array-key, string> $columns
-     * @param 'asc'|'desc'                  $direction
+     * @param Builder<TModel> $query
+     * @param 'asc'|'desc'    $direction
      */
     private function applyColumnSort(
         Builder $query,
-        Collection $columns,
         string $property,
         string $direction,
     ): void {
-        $column = $columns->get($property);
-
-        if ($column === null) {
-            // Older URLs used dots for JSON paths. Never interpret them as undeclared relations.
-            $column = ColumnPath::legacyJsonPath($property);
-
-            if (! $columns->containsStrict($column)) {
-                return;
-            }
-
-            $query->orderBy(static::sanitize($column), $direction);
-
-            return;
-        }
-
         $path = ColumnPath::parseRelation($property, $query->getModel()->getTable());
 
         if ($path !== null) {
@@ -299,6 +277,8 @@ class HttpFilter
 
             return;
         }
+
+        $column = ColumnPath::normalizeJsonPath($property);
 
         // Exact matches come from the model. Honor custom sanitizers for standard column names.
         if (static::class !== self::class && Str::isMatch(self::COLUMN_REGEX, $column)) {
@@ -316,21 +296,7 @@ class HttpFilter
     /** @return 'asc'|'desc'|null */
     public function sortDirection(string $property): ?string
     {
-        $sorts = $this->requestedSorts();
-
-        if (isset($sorts[$property]) || ! str_contains($property, '->')) {
-            return $sorts[$property] ?? null;
-        }
-
-        $column = ColumnPath::normalizeJsonPath($property);
-
-        foreach ($sorts as $key => $direction) {
-            if (ColumnPath::legacyJsonPath((string) $key) === $column) {
-                return $direction;
-            }
-        }
-
-        return null;
+        return $this->requestedSorts()[$property] ?? null;
     }
 
     /**

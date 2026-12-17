@@ -145,9 +145,11 @@ Product::filterOnly(
 GET /products?filter[category.name]=Office&sort=-metadata->weight
 ```
 
-List each sortable JSON path explicitly. Allowing `metadata` only permits sorting by the column itself. To keep
-accepting `?sort=metadata.weight`, add `metadata->weight` to `#[SortableBy]`. For array indexes, `metadata->scores->0`
-also accepts `?sort=metadata.scores[0]`.
+List each sortable JSON path in `#[SortableBy]` and use the same path in the URL. For example, declare
+`metadata->scores->0` to sort by the first score, then request `?sort=-metadata->scores->0`.
+
+Each `->` selects a nested key. A dot inside a JSON key is literal. For example, `metadata->section.name`
+selects the key `section.name`, while `metadata->section->name` selects `name` inside `section`.
 
 When you filter several columns on the same relationship, one related row must match all the conditions.
 

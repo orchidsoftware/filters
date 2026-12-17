@@ -32,11 +32,6 @@ final readonly class ColumnPath
         return new self($relation, self::normalizeJsonPath(Str::after($selector, $relation.'.')));
     }
 
-    public static function legacyJsonPath(string $selector): string
-    {
-        return self::normalizeJsonPath(str_replace('.', '->', $selector));
-    }
-
     /**
      * Convert numeric path segments to Laravel array indexes, e.g. scores->items->0 to scores->items[0].
      */
