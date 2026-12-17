@@ -6,6 +6,7 @@ namespace Orchid\Filters\Tests\Sorting;
 
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\QueryException;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -59,6 +60,7 @@ class SortableByTest extends TestCase
         ]);
     }
 
+    // Orchid leaves column names as declared. Applications must resolve conflicts introduced by custom joins.
     private function createProfilesWithConflictingColumns(): void
     {
         Schema::create('sortable_test_profiles', function (Blueprint $table): void {
@@ -75,17 +77,33 @@ class SortableByTest extends TestCase
         ]);
     }
 
-    /** @param class-string<Where|Like|WhereIn> $filter */
+    /** @param class-string<Where|Like|WhereIn|Range> $filter */
     #[TestWith(['name', Where::class, 'Alpha'])]
-    #[TestWith(['sortable_test_rows.name', Where::class, 'Alpha'])]
     #[TestWith(['name', Like::class, 'lph'])]
-    #[TestWith(['sortable_test_rows.name', Like::class, 'lph'])]
     #[TestWith(['name', WhereIn::class, 'Alpha,Gamma'])]
-    #[TestWith(['sortable_test_rows.name', WhereIn::class, 'Alpha,Gamma'])]
-    public function testFilteringTheBaseModelWhenACustomSortJoinsAnIdenticallyNamedColumn(
-        string $column, string $filter, string $value,
+    #[TestWith(['id', Range::class, ['from' => 0]])]
+    public function testCustomJoinLeavesUnqualifiedFilterColumnsAmbiguous(
+        string $column, string $filter, mixed $value,
     ): void {
         $this->createProfilesWithConflictingColumns();
+        request()->replace(['filter' => [$column => $value], 'sort' => 'profile.city']);
+
+        $query = ProfileSortableTestRow::filter(filterableBy: [$column => $filter]);
+
+        $this->expectException(QueryException::class);
+        $this->expectExceptionMessage("ambiguous column name: $column");
+
+        $query->pluck('sortable_test_profiles.city');
+    }
+
+    /** @param class-string<Where|Like|WhereIn> $filter */
+    #[TestWith([Where::class, 'Alpha'])]
+    #[TestWith([Like::class, 'lph'])]
+    #[TestWith([WhereIn::class, 'Alpha,Gamma'])]
+    public function testQualifiedFilterUsesTheBaseNameAfterACustomJoin(string $filter, string $value): void
+    {
+        $this->createProfilesWithConflictingColumns();
+        $column = 'sortable_test_rows.name';
         request()->replace(['filter' => [$column => $value], 'sort' => 'profile.city']);
 
         $query = ProfileSortableTestRow::filter(filterableBy: [$column => $filter]);
@@ -93,11 +111,10 @@ class SortableByTest extends TestCase
         $this->assertSame(['Riga'], $query->pluck('sortable_test_profiles.city')->all());
     }
 
-    #[TestWith(['id'])]
-    #[TestWith(['sortable_test_rows.id'])]
-    public function testRangeUsesTheBaseIdWhenTheJoinedTableAlsoHasAnId(string $column): void
+    public function testQualifiedRangeUsesTheBaseIdAfterACustomJoin(): void
     {
         $this->createProfilesWithConflictingColumns();
+        $column = 'sortable_test_rows.id';
         $id = SortableTestRow::query()->where('name', 'Alpha')->sole()->getKey();
         request()->replace(['filter' => [$column => ['from' => $id]], 'sort' => 'profile.city']);
 
@@ -106,11 +123,23 @@ class SortableByTest extends TestCase
         $this->assertSame(['Riga'], $query->pluck('sortable_test_profiles.city')->all());
     }
 
-    #[TestWith(['name'])]
-    #[TestWith(['sortable_test_rows.name'])]
-    public function testPlainSortUsesTheBaseColumnWhenAnotherSortAddsAJoin(string $column): void
+    public function testCustomJoinLeavesAnUnqualifiedSortColumnAmbiguous(): void
     {
         $this->createProfilesWithConflictingColumns();
+        request()->replace(['sort' => ['name', 'profile.city']]);
+
+        $query = ProfileSortableTestRow::filterOnly(sortableBy: ['name', 'profile.city' => ProfileCitySort::class]);
+
+        $this->expectException(QueryException::class);
+        $this->expectExceptionMessage('ambiguous column name: name');
+
+        $query->pluck('sortable_test_profiles.city');
+    }
+
+    public function testQualifiedSortUsesTheBaseNameAfterACustomJoin(): void
+    {
+        $this->createProfilesWithConflictingColumns();
+        $column = 'sortable_test_rows.name';
         request()->replace(['sort' => [$column, 'profile.city']]);
 
         $query = ProfileSortableTestRow::filterOnly(sortableBy: [$column, 'profile.city' => ProfileCitySort::class]);
