@@ -275,9 +275,8 @@ class FuzzHarness
 
         // Wildcards and escapes legitimately alter matching, so only plain
         // substrings are compared against the seeded titles. Titles holding a
-        // null byte are skipped: SQLite truncates stored values at it, a known
-        // class covered by
-        // PostEndpointTest::testSearchCannotSilentlySkipRowsStoredWithANullByte.
+        // null byte are skipped because SQLite LIKE can miss text after it.
+        // See PostEndpointTest::testLikeMatchesEloquentForTitlesContainingANullByte.
         // Any further filter key narrows the result set for its own reasons,
         // so the oracle only speaks when the search is the sole constraint.
         if (! is_string($needle) || $needle === ''
