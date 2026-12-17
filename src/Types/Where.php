@@ -9,13 +9,8 @@ use Orchid\Filters\ColumnFilter;
 
 class Where extends ColumnFilter
 {
-    public function shouldApply(): bool
-    {
-        return parent::shouldApply() && ! is_array($this->getHttpValue());
-    }
-
     protected function apply(Builder $query, string $column): void
     {
-        $query->where($column, $this->getHttpValue());
+        $query->where($column, $this->value());
     }
 }

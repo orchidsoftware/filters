@@ -167,7 +167,7 @@ class HttpFilterTest extends TestCase
         $city = new Where('profile.city');
 
         $this->assertNull($filter->getFilter('profile.city'));
-        $this->assertNull($city->getHttpValue());
+        $this->assertNull($city->value());
     }
 
     public function testFilterReadsTheUpdatedDottedKey(): void
@@ -188,7 +188,7 @@ class PostLocaleFilter extends Where
         parent::__construct('locale');
     }
 
-    public function getHttpValue(): mixed
+    protected function input(): mixed
     {
         return $this->request->header('X-Locale');
     }

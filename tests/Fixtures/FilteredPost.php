@@ -8,23 +8,21 @@ use Illuminate\Database\Eloquent\Model;
 use Orchid\Filters\Attributes\FilterableBy;
 use Orchid\Filters\Attributes\SortableBy;
 use Orchid\Filters\Filterable;
+use Orchid\Filters\Types\DateRange;
 use Orchid\Filters\Types\Like;
+use Orchid\Filters\Types\Range;
 use Orchid\Filters\Types\Where;
-use Orchid\Filters\Types\WhereBetween;
 use Orchid\Filters\Types\WhereDate;
-use Orchid\Filters\Types\WhereDateBetween;
 use Orchid\Filters\Types\WhereIn;
-use Orchid\Filters\Types\WhereMinMax;
 
 #[FilterableBy([
     'author_id'    => Where::class,
     'title'        => Like::class,
     'summary'      => Like::class,
     'status'       => WhereIn::class,
-    'views'        => WhereBetween::class,
-    'score'        => WhereMinMax::class,
+    'score'        => Range::class,
     'created_at'   => WhereDate::class,
-    'published_at' => WhereDateBetween::class,
+    'published_at' => DateRange::class,
 ])]
 #[SortableBy(['title', 'metadata', 'metadata->items->1->01', 'metadata->ru->name'])]
 class FilteredPost extends Model

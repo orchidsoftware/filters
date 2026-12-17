@@ -18,9 +18,9 @@ use Orchestra\Testbench\TestCase;
 use Orchid\Filters\Attributes\FilterableBy;
 use Orchid\Filters\Attributes\SortableBy;
 use Orchid\Filters\Filterable;
+use Orchid\Filters\Types\DateRange;
+use Orchid\Filters\Types\Range;
 use Orchid\Filters\Types\Where;
-use Orchid\Filters\Types\WhereDateBetween;
-use Orchid\Filters\Types\WhereMinMax;
 use PHPUnit\Framework\Attributes\TestWith;
 
 class ColumnPathTest extends TestCase
@@ -132,7 +132,7 @@ class ColumnPathTest extends TestCase
     public function testBothScoreBoundsMustMatchTheSameProfile(): void
     {
         // Zoe has scores of 1 and 9. Only Amy has a score inside the range.
-        $request = Request::create('/?filter[profiles.score][min]=3&filter[profiles.score][max]=7');
+        $request = Request::create('/?filter[profiles.score][from]=3&filter[profiles.score][to]=7');
         request()->replace($request->query());
 
         $names = SelectorTestUser::filter()->pluck('name');
@@ -150,8 +150,8 @@ class ColumnPathTest extends TestCase
     public function testEmptyRangesIncludeUsersWithoutRelatedRows(): void
     {
         request()->replace(['filter' => [
-            'profiles.score'       => ['min' => '', 'max' => null],
-            'profiles.reviewed_on' => ['start' => '', 'end' => null],
+            'profiles.score'       => ['from' => '', 'to' => null],
+            'profiles.reviewed_on' => ['from' => '', 'to' => null],
         ]]);
 
         $names = SelectorTestUser::filter()
@@ -162,8 +162,8 @@ class ColumnPathTest extends TestCase
     }
 
     /** @param list<string> $expected */
-    #[TestWith(['max', ['Amy']])]
-    #[TestWith(['min', ['Amy', 'Zoe']])]
+    #[TestWith(['to', ['Amy']])]
+    #[TestWith(['from', ['Amy', 'Zoe']])]
     public function testZeroIsAValidScoreBound(string $bound, array $expected): void
     {
         DB::table('selector_test_profiles')->where('city', 'Lyon')->update(['score' => 0]);
@@ -346,8 +346,8 @@ class ColumnPathTest extends TestCase
     'profile.city'           => Where::class,
     'latestProfile.city'     => Where::class,
     'metadata->section.name' => Where::class,
-    'profiles.score'         => WhereMinMax::class,
-    'profiles.reviewed_on'   => WhereDateBetween::class,
+    'profiles.score'         => Range::class,
+    'profiles.reviewed_on'   => DateRange::class,
     'metadata->languages->0' => Where::class,
 ])]
 #[SortableBy([

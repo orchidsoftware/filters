@@ -5,10 +5,14 @@ declare(strict_types=1);
 namespace Orchid\Filters\Tests\Filtering;
 
 use DateTimeImmutable;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Str;
 use Orchestra\Testbench\TestCase;
+use Orchid\Filters\ColumnFilter;
 use Orchid\Filters\Tests\Fixtures\FilteredPost;
 use Orchid\Filters\Types\Like;
 use Orchid\Filters\Types\Where;
+use Orchid\Filters\Types\WhereIn;
 use PHPUnit\Framework\Attributes\TestWith;
 
 class ColumnFilterTest extends TestCase
@@ -53,10 +57,66 @@ class ColumnFilterTest extends TestCase
     {
         request()->replace(['filter' => [
             'created_at'   => new DateTimeImmutable('2026-01-15 12:00'),
-            'published_at' => ['start' => 20260101, 'end' => new DateTimeImmutable('2026-01-31')],
+            'published_at' => ['from' => 20260101, 'to' => new DateTimeImmutable('2026-01-31')],
         ]]);
 
         $this->assertSame(['2026-01-15', '20260101', '2026-01-31'], FilteredPost::filter()->getBindings());
+    }
+
+    public function testCustomColumnFiltersAcceptSingleValuesByDefault(): void
+    {
+        $filter = new class('published') extends ColumnFilter
+        {
+            protected function apply(Builder $query, string $column): void
+            {
+                $query->where($column, $this->value());
+            }
+        };
+
+        request()->replace(['filter' => ['published' => [true, false]]]);
+        $this->assertSame('select * from "posts"', FilteredPost::filterOnly([$filter])->toSql());
+
+        request()->replace(['filter' => ['published' => false]]);
+        $this->assertSame([false], FilteredPost::filterOnly([$filter])->getBindings());
+    }
+
+    public function testAnExplicitlyEmptyListMatchesNoPosts(): void
+    {
+        request()->replace(['filter' => ['status' => []]]);
+
+        $this->assertSame('select * from "posts" where 0 = 1', FilteredPost::filter()->toSql());
+    }
+
+    public function testAListFilterCanReadFromAnotherSource(): void
+    {
+        $filter = new class('status') extends WhereIn
+        {
+            protected function input(): mixed
+            {
+                return $this->request->input('statuses');
+            }
+        };
+
+        request()->replace(['statuses' => 'draft,published']);
+
+        $query = FilteredPost::filterOnly([$filter]);
+
+        $this->assertSame('select * from "posts" where "status" in (?, ?)', $query->toSql());
+        $this->assertSame(['draft', 'published'], $query->getBindings());
+    }
+
+    public function testACollectionIsNotASearchTermEvenThoughItIsStringable(): void
+    {
+        request()->replace(['filter' => ['title' => collect(['Orchid'])]]);
+
+        $this->assertSame('select * from "posts"', FilteredPost::filter()->toSql());
+    }
+
+    public function testLikeAcceptsAStringableSearchTerm(): void
+    {
+        request()->replace(['filter' => ['title' => Str::of('Orchid')]]);
+
+        $this->assertSame(['%Orchid%'], FilteredPost::filter()->getBindings());
     }
 
     public function testLikeMatchesPartOfTheTitle(): void
@@ -93,35 +153,25 @@ class ColumnFilterTest extends TestCase
         $this->assertSame(['draft', 'published'], $query->getBindings());
     }
 
-    /** @param array<array-key, int> $bounds */
-    #[TestWith([[2, 10]])]
-    #[TestWith([['from' => 2, 'to' => 10]])]
-    public function testBetweenPreservesTheOrderOfTheBounds(array $bounds): void
-    {
-        request()->replace(['filter' => ['views' => $bounds]]);
-
-        $query = FilteredPost::filter();
-
-        $this->assertStringContainsString('"views" between ? and ?', $query->toSql());
-        $this->assertSame([2, 10], $query->getBindings());
-    }
-
     #[TestWith(['author_id', [1, 2]])]
-    #[TestWith(['status', [['draft']]])]
-    #[TestWith(['score', ['min' => [10]]])]
-    #[TestWith(['score', ['max' => []]])]
-    #[TestWith(['score', '10'])]
-    #[TestWith(['views', [[2], 10]])]
-    #[TestWith(['views', '2'])]
-    #[TestWith(['views', [2]])]
-    #[TestWith(['views', [2, 5, 10]])]
-    #[TestWith(['title', ['unexpected']])]
-    #[TestWith(['summary', ['unexpected']])]
     #[TestWith(['created_at', ['2026-01-15']])]
-    #[TestWith(['published_at', ['start' => ['unexpected']]])]
-    #[TestWith(['score', ['min' => [10], 'max' => 20]])]
-    #[TestWith(['published_at', ['start' => ['invalid'], 'end' => '2026-01-15']])]
+    #[TestWith(['published_at', ['start' => '2023-01-01', 'end' => '2023-02-01']])]
+    #[TestWith(['published_at', ['from' => ['unexpected']]])]
+    #[TestWith(['published_at', ['from' => ['invalid'], 'to' => '2026-01-15']])]
+    #[TestWith(['score', [2, 10]])]
+    #[TestWith(['score', ['min' => 1, 'max' => 5]])]
+    #[TestWith(['score', ['from' => [10]]])]
+    #[TestWith(['score', ['to' => []]])]
+    #[TestWith(['score', '10'])]
+    #[TestWith(['score', [[2], 10]])]
+    #[TestWith(['score', ['from' => [], 'to' => 0]])]
+    #[TestWith(['score', [2]])]
+    #[TestWith(['score', [2, 5, 10]])]
+    #[TestWith(['score', ['from' => [10], 'to' => 20]])]
+    #[TestWith(['status', [['draft']]])]
     #[TestWith(['status', ['draft', ['published']]])]
+    #[TestWith(['summary', ['unexpected']])]
+    #[TestWith(['title', ['unexpected']])]
     public function testUnsupportedInputSkipsOnlyThatFilter(string $column, mixed $value): void
     {
         request()->replace(['filter' => [$column => $value]]);
@@ -130,6 +180,15 @@ class ColumnFilterTest extends TestCase
 
         $this->assertSame('select * from "posts" where "published" = ?', $query->toSql());
         $this->assertSame([true], $query->getBindings());
+    }
+
+    public function testAnUnsupportedDateBoundSkipsTheWholeRange(): void
+    {
+        request()->replace(['filter' => [
+            'published_at' => ['from' => new \stdClass, 'to' => '2026-01-31'],
+        ]]);
+
+        $this->assertSame('select * from "posts"', FilteredPost::filter()->toSql());
     }
 
     public function testAnUnsupportedSearchTermDoesNotDiscardOtherFilters(): void
@@ -149,40 +208,36 @@ class ColumnFilterTest extends TestCase
         $this->assertSame([0], FilteredPost::filter()->getBindings());
     }
 
-    public function testScoreRangeIncludesBothBounds(): void
+    /** @param array{from: int, to: int} $bounds */
+    #[TestWith([['from' => 2, 'to' => 10]])]
+    #[TestWith([['to' => 10, 'from' => 2]])]
+    public function testScoreRangeUsesNamedBoundsInEitherOrder(array $bounds): void
     {
-        request()->replace(['filter' => ['score' => ['min' => 1, 'max' => 5]]]);
+        request()->replace(['filter' => ['score' => $bounds]]);
 
         $query = FilteredPost::filter();
 
-        $this->assertStringContainsString('"score" >= ? and "score" <= ?', $query->toSql());
-        $this->assertSame([1, 5], $query->getBindings());
+        $this->assertSame('select * from "posts" where "score" >= ? and "score" <= ?', $query->toSql());
+        $this->assertSame([2, 10], $query->getBindings());
     }
 
-    public function testMinimumScoreDoesNotRequireAMaximum(): void
+    #[TestWith(['from', 1, '>='])]
+    #[TestWith(['from', 0, '>='])]
+    #[TestWith(['to', 0, '<='])]
+    public function testScoreRangeAcceptsASingleBound(string $key, int $score, string $operator): void
     {
-        request()->replace(['filter' => ['score' => ['min' => 1]]]);
+        request()->replace(['filter' => ['score' => [$key => $score]]]);
 
         $query = FilteredPost::filter();
 
-        $this->assertSame('select * from "posts" where "score" >= ?', $query->toSql());
-        $this->assertSame([1], $query->getBindings());
-    }
-
-    public function testAnUpperBoundOfZeroIsNotEmpty(): void
-    {
-        request()->replace(['filter' => ['score' => ['max' => 0]]]);
-
-        $query = FilteredPost::filter();
-
-        $this->assertSame('select * from "posts" where "score" <= ?', $query->toSql());
-        $this->assertSame([0], $query->getBindings());
+        $this->assertSame('select * from "posts" where "score" '.$operator.' ?', $query->toSql());
+        $this->assertSame([$score], $query->getBindings());
     }
 
     public function testPublicationRangeIncludesBothDates(): void
     {
         request()->replace(['filter' => [
-            'published_at' => ['start' => '2023-01-01', 'end' => '2023-02-01'],
+            'published_at' => ['from' => '2023-01-01', 'to' => '2023-02-01'],
         ]]);
 
         $query = FilteredPost::filter();
@@ -195,16 +250,17 @@ class ColumnFilterTest extends TestCase
         $this->assertSame(['2023-01-01', '2023-02-01'], $query->getBindings());
     }
 
-    public function testStartDateDoesNotRequireAnEndDate(): void
+    /** @param array<string, string> $bounds */
+    #[TestWith([['from' => '2023-01-01'], '>='])]
+    #[TestWith([['from' => '', 'to' => '2023-01-01'], '<='])]
+    public function testPublicationRangeAcceptsASingleDate(array $bounds, string $operator): void
     {
-        request()->replace(['filter' => ['published_at' => ['start' => '2023-01-01']]]);
+        request()->replace(['filter' => ['published_at' => $bounds]]);
 
         $query = FilteredPost::filter();
 
-        $this->assertStringContainsString(
-            'where strftime(\'%Y-%m-%d\', "published_at") >= cast(? as text)',
-            $query->toSql(),
-        );
+        $date = 'strftime(\'%Y-%m-%d\', "published_at")';
+        $this->assertStringContainsString("where $date $operator cast(? as text)", $query->toSql());
         $this->assertSame(['2023-01-01'], $query->getBindings());
     }
 
