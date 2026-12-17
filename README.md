@@ -158,7 +158,11 @@ GET /users?filter[posts.status]=published&filter[posts.score]=1&include=posts
 ```
 
 This returns users who have a published post with a score of 1. `include=posts` loads all posts for those users,
-including drafts.
+including drafts. Conditions are grouped by their full relationship path. For example, `posts.status` and
+`posts.comments.flagged` can match different posts. Use a custom query filter to require both conditions on one post.
+
+Orchid uses Eloquent's `whereHas()` for related columns. If a relationship relies on a join that `whereHas()`
+doesn't preserve, apply that join in a custom query filter.
 
 ### Sorting by a relationship
 
@@ -257,6 +261,15 @@ Product::filterOnly([MinimumStock::class])->get();
 
 For `?min_stock=5&filter[status]=active`, the first query returns active products with at least five units in stock.
 The second applies only the stock condition.
+
+By default, `filter()` uses the current request. To run a query with another request, pass it to `filterOnly()`.
+
+```php
+Product::filterOnly([MinimumStock::class], request: $request)->get();
+```
+
+The supplied request applies to both column and custom filters for this query. If you reuse a filter instance,
+calling `filterOnly()` without a request preserves the instance's own request.
 
 Omit `parameters()` to run a query filter on every request. If you list several keys, any one of them activates the
 filter. Use `*` to match nested input, such as `addresses.*.city`.

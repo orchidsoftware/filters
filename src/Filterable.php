@@ -10,7 +10,8 @@ use Illuminate\Http\Request;
 use Traversable;
 
 /**
- * @phpstan-type FilterItem QueryFilter|class-string<QueryFilter>
+ * @phpstan-import-type FilterItem from HttpFilter
+ *
  * @phpstan-type FilterSet iterable<array-key, FilterItem>|class-string<Traversable<array-key, FilterItem>>
  */
 trait Filterable
@@ -33,9 +34,10 @@ trait Filterable
         ?array $sortableBy = null,
         ?array $includable = null,
     ): Builder {
-        $http = ($httpFilter ?? new HttpFilter)->withOptions($filterableBy, $sortableBy, $includable);
+        $httpFilter ??= new HttpFilter;
 
-        return $http->build($builder, $this->filtersForRequest($filters ?? [], $http->request()));
+        return $httpFilter->withOptions($filterableBy, $sortableBy, $includable)
+            ->build($builder, $this->resolveFilters($filters ?? []));
     }
 
     /**
@@ -60,7 +62,7 @@ trait Filterable
     ): Builder {
         return (new HttpFilter($request))
             ->withOptions($filterableBy, $sortableBy, $includable)
-            ->build($query, $this->filtersForRequest($filters, $request));
+            ->buildWithRequest($query, $this->resolveFilters($filters), $request);
     }
 
     /**
@@ -83,20 +85,6 @@ trait Filterable
     private function resolveFilters(iterable|string $filters): iterable
     {
         return is_string($filters) ? app()->get($filters) : $filters;
-    }
-
-    /**
-     * @param FilterSet $filters
-     *
-     * @return iterable<QueryFilter>
-     */
-    private function filtersForRequest(iterable|string $filters, ?Request $request): iterable
-    {
-        foreach ($this->resolveFilters($filters) as $filter) {
-            $filter = is_string($filter) ? app()->get($filter) : $filter;
-
-            yield $filter->forRequest($request);
-        }
     }
 
     /**

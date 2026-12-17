@@ -16,6 +16,7 @@ use Orchid\Filters\Attributes\Includable;
 use Orchid\Filters\Attributes\SortableBy;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
+/** @phpstan-type FilterItem QueryFilter|class-string<QueryFilter> */
 class HttpFilter
 {
     /**
@@ -92,14 +93,29 @@ class HttpFilter
     /**
      * @template TModel of Model
      *
-     * @param Builder<TModel>       $builder
-     * @param iterable<QueryFilter> $filters
+     * @param Builder<TModel>                 $builder
+     * @param iterable<array-key, FilterItem> $filters
      *
      * @return Builder<TModel>
      */
     public function build(Builder $builder, iterable $filters = []): Builder
     {
-        $query = $this->applyFilters($builder, $filters);
+        return $this->buildWithRequest($builder, $filters, $this->request());
+    }
+
+    /**
+     * @internal A null request preserves the request of each filter passed to filterOnly().
+     *
+     * @template TModel of Model
+     *
+     * @param Builder<TModel>                 $builder
+     * @param iterable<array-key, FilterItem> $filters
+     *
+     * @return Builder<TModel>
+     */
+    public function buildWithRequest(Builder $builder, iterable $filters, ?Request $request): Builder
+    {
+        $query = $this->applyFilters($builder, $filters, $request);
         $this->addSortsToQuery($query);
 
         $includes = $this->includes($query->getModel());
@@ -144,7 +160,7 @@ class HttpFilter
     }
 
     /**
-     * @param iterable<QueryFilter> $filters
+     * @param iterable<array-key, FilterItem> $filters
      *
      * @return iterable<QueryFilter>
      */
@@ -161,26 +177,29 @@ class HttpFilter
                 throw new LogicException("Filter [$column] must resolve to a QueryFilter.");
             }
 
-            yield $filter->forRequest($this->request);
+            yield $filter;
         }
 
-        yield from $filters;
+        foreach ($filters as $filter) {
+            yield is_string($filter) ? app()->get($filter) : $filter;
+        }
     }
 
     /**
      * @template TModel of Model
      *
-     * @param Builder<TModel>       $builder
-     * @param iterable<QueryFilter> $filters
+     * @param Builder<TModel>                 $builder
+     * @param iterable<array-key, FilterItem> $filters
      *
      * @return Builder<TModel>
      */
-    private function applyFilters(Builder $builder, iterable $filters): Builder
+    private function applyFilters(Builder $builder, iterable $filters, ?Request $request): Builder
     {
         $query = $builder;
         $relations = [];
 
         foreach ($this->filters($builder->getModel(), $filters) as $filter) {
+            $filter = $filter->forRequest($request);
             $path = $filter instanceof ColumnFilter ? $filter->relationPath($query->getModel()) : null;
 
             if ($path === null) {
