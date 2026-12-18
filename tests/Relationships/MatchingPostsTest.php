@@ -16,6 +16,7 @@ use Orchid\Filters\Tests\Fixtures\FilteredUser;
 use Orchid\Filters\Types\Range;
 use Orchid\Filters\Types\Where;
 use Orchid\Filters\Types\WhereIn;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\TestWith;
 
 class MatchingPostsTest extends TestCase
@@ -48,10 +49,11 @@ class MatchingPostsTest extends TestCase
     }
 
     /** @param list<int> $expected */
+    #[Test]
     #[TestWith(['-10', '0', [0, -10]])]
     #[TestWith(['0', '0', [0]])]
     #[TestWith(['0', '1', [1, 0]])]
-    public function testScoreRangeAcrossZeroWithAStatusFilterAndDescendingSort(
+    public function scoreRangeAcrossZeroWithAStatusFilterAndDescendingSort(
         string $from, string $to, array $expected,
     ): void {
         DB::table('posts')->insert([
@@ -69,9 +71,10 @@ class MatchingPostsTest extends TestCase
     }
 
     /** @param list<int> $expected */
+    #[Test]
     #[TestWith(['posts_count', [0, 2, 3]])]
     #[TestWith(['-posts_count', [3, 2, 0]])]
-    public function testSortingByPostCountIncludesUsersWithoutPosts(string $sort, array $expected): void
+    public function sortingByPostCountIncludesUsersWithoutPosts(string $sort, array $expected): void
     {
         DB::table('users')->insertGetId([]);
         DB::table('posts')->insert(['author_id' => $this->matchingUser, 'status' => 'draft', 'score' => 5]);
@@ -82,7 +85,8 @@ class MatchingPostsTest extends TestCase
         $this->assertSame($expected, $users->get()->pluck('posts_count')->all());
     }
 
-    public function testThePublicSortAliasDoesNotExposeTheAggregateColumn(): void
+    #[Test]
+    public function thePublicSortAliasDoesNotExposeTheAggregateColumn(): void
     {
         $allowed = ['best-score' => PublishedScoreSort::class];
         $request = new Request(['sort' => '-posts_max_score']);
@@ -94,10 +98,11 @@ class MatchingPostsTest extends TestCase
     }
 
     /** @param list<int> $scores */
+    #[Test]
     #[TestWith(['-best-score', [10, 1]])]
     #[TestWith(['best-score', [1, 10]])]
     #[TestWith(['-best<>score', [10, 1]])]
-    public function testCustomAggregateSortUsesOnlyPublishedPosts(string $sort, array $scores): void
+    public function customAggregateSortUsesOnlyPublishedPosts(string $sort, array $scores): void
     {
         DB::table('posts')->insert([
             'author_id' => DB::table('users')->insertGetId([]),
@@ -115,7 +120,8 @@ class MatchingPostsTest extends TestCase
         $this->assertSame($scores, $users->get()->pluck('posts_max_score')->all());
     }
 
-    public function testReusingARelatedFilterAfterAnExceptionUsesTheNextRequest(): void
+    #[Test]
+    public function reusingARelatedFilterAfterAnExceptionUsesTheNextRequest(): void
     {
         $filter = new class('posts.status') extends Where
         {
@@ -142,7 +148,8 @@ class MatchingPostsTest extends TestCase
         $this->assertSame([$this->matchingUser], $users->pluck('id')->all());
     }
 
-    public function testMalformedRelatedFilterLeavesItsValidSiblingInEffect(): void
+    #[Test]
+    public function malformedRelatedFilterLeavesItsValidSiblingInEffect(): void
     {
         DB::table('posts')->insert(['author_id' => $this->matchingUser, 'status' => 'published', 'score' => 5]);
 
@@ -155,7 +162,8 @@ class MatchingPostsTest extends TestCase
         $this->assertSame([$this->matchingUser], $users->pluck('id')->all());
     }
 
-    public function testAnEmptyRelatedListMatchesNoUsers(): void
+    #[Test]
+    public function anEmptyRelatedListMatchesNoUsers(): void
     {
         $request = new Request(['filter' => ['posts.status' => []]]);
 
@@ -164,7 +172,8 @@ class MatchingPostsTest extends TestCase
         $this->assertFalse($query->exists());
     }
 
-    public function testFilteringPostsDoesNotEnableIncludesOrSorting(): void
+    #[Test]
+    public function filteringPostsDoesNotEnableIncludesOrSorting(): void
     {
         DB::table('users')->insertGetId([]);
         $request = Request::create('/users?filter[posts.status]=draft&include=posts&sort=posts.status');
@@ -176,7 +185,8 @@ class MatchingPostsTest extends TestCase
         $this->assertSame(2, $query->count());
     }
 
-    public function testTheSamePostMustMatchBothFilters(): void
+    #[Test]
+    public function theSamePostMustMatchBothFilters(): void
     {
         $request = Request::create('/users?filter[posts.status]=published&filter[posts.score]=1');
         $users = FilteredUser::filterOnly(request: $request, filterableBy: [
@@ -187,7 +197,8 @@ class MatchingPostsTest extends TestCase
         $this->assertSame([$this->matchingUser], $users->pluck('id')->all());
     }
 
-    public function testIncludingPostsLoadsTheEntireRelationshipOfMatchingUsers(): void
+    #[Test]
+    public function includingPostsLoadsTheEntireRelationshipOfMatchingUsers(): void
     {
         $request = Request::create('/users?filter[posts.status]=published&filter[posts.score]=1&include=posts');
         $user = FilteredUser::filterOnly(

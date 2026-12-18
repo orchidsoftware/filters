@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Schema;
 use Orchestra\Testbench\TestCase;
 use Orchid\Filters\Filterable;
 use Orchid\Filters\Types\Where;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\TestWith;
 
 class BookTest extends TestCase
@@ -47,9 +48,10 @@ class BookTest extends TestCase
     }
 
     /** @param array<string, string> $filters */
+    #[Test]
     #[TestWith([['author.name' => 'Amy', 'editor.name' => 'Ben']])]
     #[TestWith([['editor.name' => 'Ben', 'author.name' => 'Amy']])]
-    public function testTwoRelationsToTheSameTableKeepTheirOwnConditionsInEitherOrder(array $filters): void
+    public function twoRelationsToTheSameTableKeepTheirOwnConditionsInEitherOrder(array $filters): void
     {
         DB::table('books')->insert(['title' => 'Fourth', 'author_code' => 'a', 'editor_code' => 'a']);
         request()->replace(['filter' => $filters]);
@@ -60,9 +62,10 @@ class BookTest extends TestCase
     }
 
     /** @param list<string> $expected */
+    #[Test]
     #[TestWith(['author.name', ['Third', 'Second', 'First']])]
     #[TestWith(['originalAuthor.name', ['First', 'Third', 'Second']])]
-    public function testRelatedSortRespectsTheSoftDeleteScopeOfEachRelation(string $path, array $expected): void
+    public function relatedSortRespectsTheSoftDeleteScopeOfEachRelation(string $path, array $expected): void
     {
         request()->replace(['sort' => '-'.$path]);
 
@@ -72,9 +75,10 @@ class BookTest extends TestCase
     }
 
     /** @param list<string> $expected */
+    #[Test]
     #[TestWith(['author.name', []])]
     #[TestWith(['originalAuthor.name', ['First']])]
-    public function testRelatedFilterCannotWidenTheSoftDeleteScope(string $path, array $expected): void
+    public function relatedFilterCannotWidenTheSoftDeleteScope(string $path, array $expected): void
     {
         request()->replace(['filter' => [$path => 'Zoe', 'trashed' => 'with']]);
 
@@ -83,7 +87,8 @@ class BookTest extends TestCase
         $this->assertSame($expected, $books->pluck('title')->all());
     }
 
-    public function testSortingAndFilteringUseTheCorrectRelationWhenTheTableIsAlreadyJoined(): void
+    #[Test]
+    public function sortingAndFilteringUseTheCorrectRelationWhenTheTableIsAlreadyJoined(): void
     {
         request()->replace(['filter' => ['editor.name' => 'Ben'], 'sort' => 'originalAuthor.name']);
 

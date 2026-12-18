@@ -8,14 +8,16 @@ use Illuminate\Http\Request;
 use Orchestra\Testbench\TestCase;
 use Orchid\Filters\HttpFilter;
 use Orchid\Filters\Tests\Fixtures\FilteredPost;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\TestWith;
 
 class SortDirectionTest extends TestCase
 {
+    #[Test]
     #[TestWith(['--author_id'])]
     #[TestWith(['title desc'])]
     #[TestWith(['author_id'])]
-    public function testInvalidSortKeepsTheDefaultOrder(string $sort): void
+    public function invalidSortKeepsTheDefaultOrder(string $sort): void
     {
         request()->replace(['sort' => $sort]);
 
@@ -24,7 +26,8 @@ class SortDirectionTest extends TestCase
         $this->assertSame('select * from "posts" order by "id" asc', $query->toSql());
     }
 
-    public function testUnlistedSortsDoNotChangeThePriorityOfAllowedColumns(): void
+    #[Test]
+    public function unlistedSortsDoNotChangeThePriorityOfAllowedColumns(): void
     {
         request()->replace(['sort' => ['author_id', '-title', 'score', 'metadata']]);
 
@@ -33,7 +36,8 @@ class SortDirectionTest extends TestCase
         $this->assertSame('select * from "posts" order by "title" desc, "metadata" asc', $query->toSql());
     }
 
-    public function testAnUnsortedColumnHasNoDirection(): void
+    #[Test]
+    public function anUnsortedColumnHasNoDirection(): void
     {
         $filter = new HttpFilter(new Request(['sort' => 'name']));
 
@@ -41,10 +45,11 @@ class SortDirectionTest extends TestCase
         $this->assertNull($filter->sortDirection('title'));
     }
 
+    #[Test]
     #[TestWith(['title', 'asc'])]
     #[TestWith(['-title', 'desc'])]
     #[TestWith(['--title', 'desc'])]
-    public function testReportedDirectionMatchesTheQuery(string $sort, string $direction): void
+    public function reportedDirectionMatchesTheQuery(string $sort, string $direction): void
     {
         $filter = new HttpFilter(new Request(['sort' => $sort]));
 
@@ -55,7 +60,8 @@ class SortDirectionTest extends TestCase
         $this->assertStringContainsString('order by "title" '.$direction, $query->toSql());
     }
 
-    public function testNumericJsonKeysWithLeadingZerosRemainObjectKeys(): void
+    #[Test]
+    public function numericJsonKeysWithLeadingZerosRemainObjectKeys(): void
     {
         request()->replace(['sort' => 'metadata->items->1->01']);
 
@@ -67,7 +73,8 @@ class SortDirectionTest extends TestCase
         );
     }
 
-    public function testInvalidSortValuesDoNotPreventSortingByAllowedColumns(): void
+    #[Test]
+    public function invalidSortValuesDoNotPreventSortingByAllowedColumns(): void
     {
         request()->replace(['sort' => [['unexpected'], '0', '42', '-title']]);
 
@@ -76,9 +83,10 @@ class SortDirectionTest extends TestCase
         $this->assertSame('select * from "posts" order by "title" desc', $query->toSql());
     }
 
+    #[Test]
     #[TestWith(['metadata->ru->name', 'asc'])]
     #[TestWith(['-metadata->ru->name', 'desc'])]
-    public function testJsonSortPreservesTheDirection(string $sort, string $direction): void
+    public function jsonSortPreservesTheDirection(string $sort, string $direction): void
     {
         request()->replace(['sort' => $sort]);
 

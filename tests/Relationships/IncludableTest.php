@@ -17,6 +17,7 @@ use Orchid\Filters\Tests\Fixtures\Role;
 use Orchid\Filters\Tests\Fixtures\User;
 use Orchid\Filters\Types\Where;
 use Orchid\Filters\Types\WhereIn;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 
@@ -40,7 +41,8 @@ class IncludableTest extends TestCase
         });
     }
 
-    public function testDeepUnlistedPathsDoNotExpandIntoQueriesOrHideAllowedSiblings(): void
+    #[Test]
+    public function deepUnlistedPathsDoNotExpandIntoQueriesOrHideAllowedSiblings(): void
     {
         $path = str_repeat('roles.users.', 256).'roles';
         request()->replace([
@@ -56,7 +58,8 @@ class IncludableTest extends TestCase
         $this->assertSame(['roles'], array_keys($query->getEagerLoads()));
     }
 
-    public function testUnlistedPathsCannotInvokeAnApplicationMethodAsARelation(): void
+    #[Test]
+    public function unlistedPathsCannotInvokeAnApplicationMethodAsARelation(): void
     {
         $user = User::create();
         request()->replace([
@@ -70,7 +73,8 @@ class IncludableTest extends TestCase
         $this->assertSame(['roles'], array_keys($result->getRelations()));
     }
 
-    public function testReusingTheSameRequestWithFewerPermissionsDropsAllRestrictedPaths(): void
+    #[Test]
+    public function reusingTheSameRequestWithFewerPermissionsDropsAllRestrictedPaths(): void
     {
         $request = Request::create('/users?filter[roles.name]=Editor&sort=-id&include=roles.users');
         $filter = new HttpFilter($request);
@@ -91,7 +95,8 @@ class IncludableTest extends TestCase
         $this->assertSame([], $limited->getEagerLoads());
     }
 
-    public function testPaginatingFilteredMembersKeepsThePivotOfTheRequestedRole(): void
+    #[Test]
+    public function paginatingFilteredMembersKeepsThePivotOfTheRequestedRole(): void
     {
         $editor = Role::create();
         $reviewer = Role::create();
@@ -116,7 +121,8 @@ class IncludableTest extends TestCase
         $this->assertSame('Paris', $pivot->getAttribute('location'));
     }
 
-    public function testFilteringAComputedCountAndMatchingRolesReturnsEachUserOnce(): void
+    #[Test]
+    public function filteringAComputedCountAndMatchingRolesReturnsEachUserOnce(): void
     {
         $member = User::create();
         $member->roles()->attach(Role::create(['name' => 'Editor']));
@@ -134,7 +140,8 @@ class IncludableTest extends TestCase
         $this->assertSame([$member->getKey()], $query->pluck('id')->all());
     }
 
-    public function testFilteringByJoinedPivotColumnDoesNotMatchAnotherMembership(): void
+    #[Test]
+    public function filteringByJoinedPivotColumnDoesNotMatchAnotherMembership(): void
     {
         $editor = Role::create();
         $reviewer = Role::create();
@@ -151,7 +158,8 @@ class IncludableTest extends TestCase
         $this->assertSame([$local->getKey()], $users->pluck('users.id')->all());
     }
 
-    public function testFilteringARelationPreservesAdditionalPivotColumns(): void
+    #[Test]
+    public function filteringARelationPreservesAdditionalPivotColumns(): void
     {
         $role = Role::create();
         $member = User::create();
@@ -166,10 +174,11 @@ class IncludableTest extends TestCase
         $this->assertSame('Paris', $pivot->getAttribute('location'));
     }
 
+    #[Test]
     #[TestWith(['editorRoles', true])]
     #[TestWith(['editorroles', false])]
     #[TestWith(['editor_roles', false])]
-    public function testCamelCaseIncludesRequireTheDeclaredSpelling(string $include, bool $expected): void
+    public function camelCaseIncludesRequireTheDeclaredSpelling(string $include, bool $expected): void
     {
         User::create();
         request()->replace(['include' => $include]);
@@ -179,7 +188,8 @@ class IncludableTest extends TestCase
         $this->assertSame($expected ? ['editorRoles'] : [], array_keys($user->getRelations()));
     }
 
-    public function testMatchingOneRoleByIdStillIncludesAllRolesOfTheSelectedUser(): void
+    #[Test]
+    public function matchingOneRoleByIdStillIncludesAllRolesOfTheSelectedUser(): void
     {
         $editor = Role::create();
         $reviewer = Role::create(['name' => 'Reviewer']);
@@ -196,7 +206,8 @@ class IncludableTest extends TestCase
         $this->assertEqualsCanonicalizing([$editor->getKey(), $reviewer->getKey()], $result->roles->modelKeys());
     }
 
-    public function testRequestedFieldsCannotWidenTheColumnsOfAPreloadedRelation(): void
+    #[Test]
+    public function requestedFieldsCannotWidenTheColumnsOfAPreloadedRelation(): void
     {
         $user = User::create();
         $role = Role::create();
@@ -209,7 +220,8 @@ class IncludableTest extends TestCase
         $this->assertSame(['id' => $role->getKey()], $result->roles->sole()->getAttributes());
     }
 
-    public function testDisablingRequestIncludesKeepsServerSideEagerLoads(): void
+    #[Test]
+    public function disablingRequestIncludesKeepsServerSideEagerLoads(): void
     {
         request()->replace(['include' => 'roles.users']);
 
@@ -218,7 +230,8 @@ class IncludableTest extends TestCase
         $this->assertSame(['roles'], array_keys($query->getEagerLoads()));
     }
 
-    public function testJsonBodyCanRequestAnIncludeAndAFilterTogether(): void
+    #[Test]
+    public function jsonBodyCanRequestAnIncludeAndAFilterTogether(): void
     {
         $member = User::create();
         User::create();
@@ -233,7 +246,8 @@ class IncludableTest extends TestCase
         $this->assertTrue($result->relationLoaded('roles'));
     }
 
-    public function testRelatedAndNestedFiltersCanMatchDifferentRoles(): void
+    #[Test]
+    public function relatedAndNestedFiltersCanMatchDifferentRoles(): void
     {
         $user = User::create();
         $peer = User::create();
@@ -249,7 +263,8 @@ class IncludableTest extends TestCase
         $this->assertSame([$user->getKey()], $query->pluck('id')->all());
     }
 
-    public function testFilteringARoleMembershipCannotSelectAnUnrelatedUser(): void
+    #[Test]
+    public function filteringARoleMembershipCannotSelectAnUnrelatedUser(): void
     {
         $role = Role::create();
         $member = User::create();
@@ -261,7 +276,8 @@ class IncludableTest extends TestCase
         $this->assertFalse($role->users()->filter()->exists());
     }
 
-    public function testIncludingRolesPreservesTheSelectedColumnsAndPivotKeys(): void
+    #[Test]
+    public function includingRolesPreservesTheSelectedColumnsAndPivotKeys(): void
     {
         $user = User::create();
         Role::create();
@@ -282,7 +298,8 @@ class IncludableTest extends TestCase
         ], $pivot->getAttributes());
     }
 
-    public function testEmptyResultsDoNotQueryRequestedRelationships(): void
+    #[Test]
+    public function emptyResultsDoNotQueryRequestedRelationships(): void
     {
         request()->replace(['include' => 'roles.users']);
         $this->expectsDatabaseQueryCount(1);
@@ -290,7 +307,8 @@ class IncludableTest extends TestCase
         $this->assertCount(0, IncludableUser::filter()->get());
     }
 
-    public function testPaginationCountsEachUserOnceAcrossMatchingRoles(): void
+    #[Test]
+    public function paginationCountsEachUserOnceAcrossMatchingRoles(): void
     {
         $first = User::create();
         $second = User::create();
@@ -307,7 +325,8 @@ class IncludableTest extends TestCase
         $this->assertSame($second->getKey(), $page->items()[0]->getKey());
     }
 
-    public function testIncludingRolesDoesNotEnableFilteringByRoleName(): void
+    #[Test]
+    public function includingRolesDoesNotEnableFilteringByRoleName(): void
     {
         $user = User::create();
         request()->replace(['include' => 'roles', 'filter' => ['roles.name' => 'Editor']]);
@@ -319,7 +338,8 @@ class IncludableTest extends TestCase
         $this->assertCount(0, $result->roles);
     }
 
-    public function testRequestedIncludeKeepsTheExistingRestrictionOnNestedUsers(): void
+    #[Test]
+    public function requestedIncludeKeepsTheExistingRestrictionOnNestedUsers(): void
     {
         $role = Role::create();
         $visible = User::create();
@@ -334,14 +354,16 @@ class IncludableTest extends TestCase
         $this->assertSame([$visible->getKey()], $result->roles->sole()->users->modelKeys());
     }
 
-    public function testIncludesReturnsAListOfUniqueRequestedPaths(): void
+    #[Test]
+    public function includesReturnsAListOfUniqueRequestedPaths(): void
     {
         $filter = new HttpFilter(new Request(['include' => 'unknown, roles.users , roles.users']));
 
         $this->assertSame(['roles.users'], $filter->includes(new IncludableUser));
     }
 
-    public function testNestedIncludesAreLoadedOnceForTheEntireResult(): void
+    #[Test]
+    public function nestedIncludesAreLoadedOnceForTheEntireResult(): void
     {
         $role = Role::create();
         $users = new Collection([User::create(), User::create()]);
@@ -359,7 +381,8 @@ class IncludableTest extends TestCase
         }
     }
 
-    public function testNestedIncludesPreserveExistingConstraints(): void
+    #[Test]
+    public function nestedIncludesPreserveExistingConstraints(): void
     {
         $user = User::create();
         $visible = Role::create();
@@ -376,7 +399,8 @@ class IncludableTest extends TestCase
         $this->assertTrue($result->roles->sole()->relationLoaded('users'));
     }
 
-    public function testLoadIncludesLoadsOnlyMissingRelationsOnTheSameModel(): void
+    #[Test]
+    public function loadIncludesLoadsOnlyMissingRelationsOnTheSameModel(): void
     {
         $user = User::create();
         $user->roles()->attach(Role::create());
@@ -390,6 +414,7 @@ class IncludableTest extends TestCase
         $loadedUser->loadIncludes();
     }
 
+    #[Test]
     #[TestWith([null])]
     #[TestWith([''])]
     #[TestWith(['rolesCount,rolesExists'])]
@@ -399,14 +424,15 @@ class IncludableTest extends TestCase
     #[TestWith(['*'])]
     #[TestWith(['roles:id,*'])]
     #[TestWith(['roles.users.roles,roles:id,*'])]
-    public function testInvalidOrUnlistedPathsAreIgnored(mixed $include): void
+    public function invalidOrUnlistedPathsAreIgnored(mixed $include): void
     {
         request()->replace(['include' => $include]);
 
         $this->assertSame([], IncludableUser::filter()->getEagerLoads());
     }
 
-    public function testMixedIncludesLoadOnlyTheRequestedRelationWithItsUsualColumns(): void
+    #[Test]
+    public function mixedIncludesLoadOnlyTheRequestedRelationWithItsUsualColumns(): void
     {
         $user = User::create();
         $user->roles()->attach(Role::create(['name' => 'Editor']));
@@ -421,7 +447,8 @@ class IncludableTest extends TestCase
         $this->assertFalse($role->relationLoaded('users'));
     }
 
-    public function testFilterOnlyAppliesAllThreeListsTogether(): void
+    #[Test]
+    public function filterOnlyAppliesAllThreeListsTogether(): void
     {
         request()->replace(['filter' => ['id' => 42], 'sort' => '-id', 'include' => 'roles']);
 
@@ -436,7 +463,8 @@ class IncludableTest extends TestCase
         $this->assertArrayHasKey('roles', $query->getEagerLoads());
     }
 
-    public function testOnlyExplicitlyAllowedPathsAreLoaded(): void
+    #[Test]
+    public function onlyExplicitlyAllowedPathsAreLoaded(): void
     {
         request()->replace(['include' => 'roles.users']);
 
@@ -446,7 +474,8 @@ class IncludableTest extends TestCase
         $this->assertSame([], User::create()->loadIncludes(['roles'])->getRelations());
     }
 
-    public function testLoadIncludesAcceptsALocalListWithoutAModelAttribute(): void
+    #[Test]
+    public function loadIncludesAcceptsALocalListWithoutAModelAttribute(): void
     {
         $user = User::create();
         request()->replace(['include' => 'roles']);
@@ -456,7 +485,8 @@ class IncludableTest extends TestCase
         $this->assertTrue($user->relationLoaded('roles'));
     }
 
-    public function testLocalIncludesUseTheSuppliedRequest(): void
+    #[Test]
+    public function localIncludesUseTheSuppliedRequest(): void
     {
         $request = new Request(['include' => 'roles']);
         $filter = new HttpFilter($request);
@@ -466,7 +496,8 @@ class IncludableTest extends TestCase
         $this->assertSame([], User::filter(httpFilter: $filter)->getEagerLoads());
     }
 
-    public function testLocalSortingKeepsTheIncludeRestrictionsOfTheHttpFilter(): void
+    #[Test]
+    public function localSortingKeepsTheIncludeRestrictionsOfTheHttpFilter(): void
     {
         $filter = (new HttpFilter(new Request(['include' => 'roles'])))->withOptions(includable: []);
 
@@ -475,7 +506,8 @@ class IncludableTest extends TestCase
         $this->assertSame([], $query->getEagerLoads());
     }
 
-    public function testAnEmptyListDisablesInheritedIncludes(): void
+    #[Test]
+    public function anEmptyListDisablesInheritedIncludes(): void
     {
         request()->replace(['include' => 'roles']);
 

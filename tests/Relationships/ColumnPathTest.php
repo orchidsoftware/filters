@@ -25,6 +25,7 @@ use Orchid\Filters\Types\Like;
 use Orchid\Filters\Types\Range;
 use Orchid\Filters\Types\Where;
 use Orchid\Filters\Types\WhereIn;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\TestWith;
 
 class ColumnPathTest extends TestCase
@@ -71,7 +72,8 @@ class ColumnPathTest extends TestCase
         ]);
     }
 
-    public function testFilterLoadsTwoIndependentRelationships(): void
+    #[Test]
+    public function filterLoadsTwoIndependentRelationships(): void
     {
         request()->replace(['include' => 'user,publishedSibling']);
 
@@ -81,7 +83,8 @@ class ColumnPathTest extends TestCase
         $this->assertTrue($profile->relationLoaded('publishedSibling'));
     }
 
-    public function testLoadIncludesFetchesTwoIndependentRelationships(): void
+    #[Test]
+    public function loadIncludesFetchesTwoIndependentRelationships(): void
     {
         $profile = SelectorTestProfile::where('city', 'Berlin')->sole();
         request()->replace(['include' => 'user,publishedSibling']);
@@ -92,7 +95,8 @@ class ColumnPathTest extends TestCase
         $this->assertTrue($profile->relationLoaded('publishedSibling'));
     }
 
-    public function testReusingTheSameRelatedFilterReadsEachRequestIndependently(): void
+    #[Test]
+    public function reusingTheSameRelatedFilterReadsEachRequestIndependently(): void
     {
         $filter = new Where('profile.city');
 
@@ -104,7 +108,8 @@ class ColumnPathTest extends TestCase
         }
     }
 
-    public function testMalformedNestedValueDoesNotRequireEitherRelationship(): void
+    #[Test]
+    public function malformedNestedValueDoesNotRequireEitherRelationship(): void
     {
         request()->replace(['filter' => ['profile' => ['user' => ['name' => ['Amy']]]]]);
 
@@ -114,16 +119,18 @@ class ColumnPathTest extends TestCase
         $this->assertSame([], $query->getBindings());
     }
 
-    public function testEqualScoreBoundsMatchOnlyTheExactScore(): void
+    #[Test]
+    public function equalScoreBoundsMatchOnlyTheExactScore(): void
     {
         request()->replace(['filter' => ['profiles.score' => ['from' => 5, 'to' => 5]]]);
 
         $this->assertSame(['Amy'], SelectorTestUser::filter()->pluck('name')->all());
     }
 
+    #[Test]
     #[TestWith(['A_y'])]
     #[TestWith(['A%y'])]
-    public function testLikeAcceptsSqlWildcards(string $pattern): void
+    public function likeAcceptsSqlWildcards(string $pattern): void
     {
         request()->replace(['filter' => ['name' => $pattern]]);
 
@@ -132,7 +139,8 @@ class ColumnPathTest extends TestCase
         $this->assertSame(['Amy'], $users->pluck('name')->all());
     }
 
-    public function testTheFormKeyTakesPrecedenceOverNestedInput(): void
+    #[Test]
+    public function theFormKeyTakesPrecedenceOverNestedInput(): void
     {
         $request = Request::create('/?filter[profile.city]=Lyon&filter[profile][city]=Paris');
         request()->replace($request->query());
@@ -142,7 +150,8 @@ class ColumnPathTest extends TestCase
         $this->assertSame(['Amy'], $names->all());
     }
 
-    public function testNestedInputAlsoFiltersByCity(): void
+    #[Test]
+    public function nestedInputAlsoFiltersByCity(): void
     {
         request()->replace(Request::create('/?filter[profile][city]=Paris')->query());
 
@@ -151,7 +160,8 @@ class ColumnPathTest extends TestCase
         $this->assertSame(['Zoe'], $names->all());
     }
 
-    public function testRelatedFilterBindsTheCityWithoutChangingTheRelationConstraint(): void
+    #[Test]
+    public function relatedFilterBindsTheCityWithoutChangingTheRelationConstraint(): void
     {
         $city = "L'Haÿ-les-Roses";
 
@@ -168,7 +178,8 @@ class ColumnPathTest extends TestCase
         $this->assertSame(['Amy'], $query->pluck('name')->all());
     }
 
-    public function testJsonFilterTreatsQuotedTextAsAValue(): void
+    #[Test]
+    public function jsonFilterTreatsQuotedTextAsAValue(): void
     {
         $value = "O'Reilly; -- draft";
 
@@ -185,7 +196,8 @@ class ColumnPathTest extends TestCase
         $this->assertSame(['Amy'], $query->pluck('name')->all());
     }
 
-    public function testUnpublishedProfilesDoNotMatchTheCityFilter(): void
+    #[Test]
+    public function unpublishedProfilesDoNotMatchTheCityFilter(): void
     {
         request()->replace(['filter' => ['profile.city' => 'Berlin']]);
 
@@ -194,14 +206,16 @@ class ColumnPathTest extends TestCase
         $this->assertSame([], $names->all());
     }
 
-    public function testASingleScoreMatchesOnlyProfilesWithThatScore(): void
+    #[Test]
+    public function aSingleScoreMatchesOnlyProfilesWithThatScore(): void
     {
         request()->replace(['filter' => ['profiles.score' => '5']]);
 
         $this->assertSame(['Amy'], SelectorTestUser::filter()->pluck('name')->all());
     }
 
-    public function testBothScoreBoundsMustMatchTheSameProfile(): void
+    #[Test]
+    public function bothScoreBoundsMustMatchTheSameProfile(): void
     {
         // Zoe has scores of 1 and 9. Only Amy has a score inside the range.
         $request = Request::create('/?filter[profiles.score][from]=3&filter[profiles.score][to]=7');
@@ -212,14 +226,16 @@ class ColumnPathTest extends TestCase
         $this->assertSame(['Amy'], $names->all());
     }
 
-    public function testAnUnsupportedValueDoesNotRequireTheRelationship(): void
+    #[Test]
+    public function anUnsupportedValueDoesNotRequireTheRelationship(): void
     {
         request()->replace(['filter' => ['profile.city' => ['Lyon']]]);
 
         $this->assertSame(['Amy', 'Max', 'Zoe'], SelectorTestUser::filter()->orderBy('name')->pluck('name')->all());
     }
 
-    public function testEmptyRangesIncludeUsersWithoutRelatedRows(): void
+    #[Test]
+    public function emptyRangesIncludeUsersWithoutRelatedRows(): void
     {
         request()->replace(['filter' => [
             'profiles.score'       => ['from' => '', 'to' => null],
@@ -234,9 +250,10 @@ class ColumnPathTest extends TestCase
     }
 
     /** @param list<string> $expected */
+    #[Test]
     #[TestWith(['to', ['Amy']])]
     #[TestWith(['from', ['Amy', 'Zoe']])]
-    public function testZeroIsAValidScoreBound(string $bound, array $expected): void
+    public function zeroIsAValidScoreBound(string $bound, array $expected): void
     {
         DB::table('selector_test_profiles')->where('city', 'Lyon')->update(['score' => 0]);
 
@@ -250,7 +267,8 @@ class ColumnPathTest extends TestCase
         $this->assertSame($expected, $names->all());
     }
 
-    public function testSortingKeepsTheJoinAndBindingsOfTheRelationship(): void
+    #[Test]
+    public function sortingKeepsTheJoinAndBindingsOfTheRelationship(): void
     {
         request()->replace(['sort' => 'joinedProfile.city']);
 
@@ -261,7 +279,8 @@ class ColumnPathTest extends TestCase
         $this->assertSame(['Amy', 'Zoe'], $names->all());
     }
 
-    public function testQualifiedColumnsWorkForBothFilteringAndSorting(): void
+    #[Test]
+    public function qualifiedColumnsWorkForBothFilteringAndSorting(): void
     {
         $column = 'selector_test_users.name';
         request()->replace(['sort' => $column, 'filter' => [$column => ['Zoe', 'Amy']]]);
@@ -274,7 +293,8 @@ class ColumnPathTest extends TestCase
         $this->assertSame(['Amy', 'Zoe'], $query->pluck('name')->all());
     }
 
-    public function testHasOneSortRespectsTheRelationAndPreservesSortPriority(): void
+    #[Test]
+    public function hasOneSortRespectsTheRelationAndPreservesSortPriority(): void
     {
         request()->replace(['sort' => ['profile.city', '-id', '-profile.city']]);
 
@@ -284,7 +304,8 @@ class ColumnPathTest extends TestCase
         $this->assertSame(3, $page->total());
     }
 
-    public function testSortingAndEagerLoadingUseTheSameLatestProfile(): void
+    #[Test]
+    public function sortingAndEagerLoadingUseTheSameLatestProfile(): void
     {
         request()->replace(['sort' => '-latestProfile.city']);
 
@@ -297,9 +318,10 @@ class ColumnPathTest extends TestCase
     }
 
     /** @param list<string> $expected */
+    #[Test]
     #[TestWith(['Berlin', []])]
     #[TestWith(['Paris', ['Zoe']])]
-    public function testCityFilterUsesOnlyTheLatestProfile(string $city, array $expected): void
+    public function cityFilterUsesOnlyTheLatestProfile(string $city, array $expected): void
     {
         request()->replace(['filter' => ['latestProfile.city' => $city]]);
 
@@ -320,7 +342,8 @@ class ColumnPathTest extends TestCase
         ]);
     }
 
-    public function testSortingPreservesADotInADeclaredJsonKey(): void
+    #[Test]
+    public function sortingPreservesADotInADeclaredJsonKey(): void
     {
         $this->createConflictingJsonKeys();
 
@@ -333,7 +356,8 @@ class ColumnPathTest extends TestCase
         $this->assertSame(['Amy', 'Zoe'], $names->all());
     }
 
-    public function testFilteringPreservesADotInADeclaredJsonKey(): void
+    #[Test]
+    public function filteringPreservesADotInADeclaredJsonKey(): void
     {
         $this->createConflictingJsonKeys();
 
@@ -344,7 +368,8 @@ class ColumnPathTest extends TestCase
         $this->assertSame(['Zoe'], $names->all());
     }
 
-    public function testHasOneSortUsesTheSameProfileAsEagerLoading(): void
+    #[Test]
+    public function hasOneSortUsesTheSameProfileAsEagerLoading(): void
     {
         request()->replace(['sort' => 'orderedProfile.city']);
 
@@ -359,7 +384,8 @@ class ColumnPathTest extends TestCase
         $this->assertSame(['Lyon', 'Paris'], $cities->all());
     }
 
-    public function testSelfRelationSortAppliesQualifiedConditionsToTheRelatedRow(): void
+    #[Test]
+    public function selfRelationSortAppliesQualifiedConditionsToTheRelatedRow(): void
     {
         DB::table('selector_test_profiles')->insert([
             ['user_id' => 1, 'city' => 'Athens', 'published' => true, 'score' => 4],
@@ -378,7 +404,8 @@ class ColumnPathTest extends TestCase
         );
     }
 
-    public function testJoinedSelfRelationsRequireACustomSorter(): void
+    #[Test]
+    public function joinedSelfRelationsRequireACustomSorter(): void
     {
         request()->replace(['sort' => 'joinedSibling.city']);
 
@@ -388,10 +415,11 @@ class ColumnPathTest extends TestCase
         SelectorTestProfile::filterOnly(sortableBy: ['joinedSibling.city']);
     }
 
+    #[Test]
     #[TestWith(['profiles.city'])]
     #[TestWith(['owner.name'])]
     #[TestWith(['missing.name'])]
-    public function testUnsupportedRelationshipSortsRequireACustomSorter(string $sort): void
+    public function unsupportedRelationshipSortsRequireACustomSorter(string $sort): void
     {
         request()->replace(['sort' => $sort]);
 
@@ -401,7 +429,8 @@ class ColumnPathTest extends TestCase
         SelectorTestUser::filterOnly(sortableBy: [$sort]);
     }
 
-    public function testBelongsToSortUsesTheRelatedColumn(): void
+    #[Test]
+    public function belongsToSortUsesTheRelatedColumn(): void
     {
         request()->replace(['sort' => 'user.name']);
 
@@ -412,7 +441,8 @@ class ColumnPathTest extends TestCase
         $this->assertSame(['Lyon', 'Berlin', 'Paris'], $cities->all());
     }
 
-    public function testDeclaringARelatedSelectorDoesNotAllowSiblingColumns(): void
+    #[Test]
+    public function declaringARelatedSelectorDoesNotAllowSiblingColumns(): void
     {
         request()->replace([
             'filter' => ['profile.score' => 5],
@@ -426,7 +456,8 @@ class ColumnPathTest extends TestCase
         $this->assertSame(['Zoe', 'Amy', 'Max'], $names->all());
     }
 
-    public function testNestedRelationshipFiltersUseTheFinalColumn(): void
+    #[Test]
+    public function nestedRelationshipFiltersUseTheFinalColumn(): void
     {
         request()->replace(['filter' => ['profile.user.name' => 'Zoe']]);
 
@@ -435,7 +466,8 @@ class ColumnPathTest extends TestCase
         $this->assertSame(['Zoe'], $query->pluck('name')->all());
     }
 
-    public function testJsonSortingCombinesWithAnArrayIndexFilter(): void
+    #[Test]
+    public function jsonSortingCombinesWithAnArrayIndexFilter(): void
     {
         request()->replace([
             'filter' => ['metadata->languages->0' => 'en'],

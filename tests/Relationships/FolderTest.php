@@ -17,6 +17,7 @@ use Orchid\Filters\QueryFilter;
 use Orchid\Filters\Tests\Fixtures\User;
 use Orchid\Filters\Types\Like;
 use Orchid\Filters\Types\Where;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\TestWith;
 
 class FolderTest extends TestCase
@@ -42,9 +43,10 @@ class FolderTest extends TestCase
         });
     }
 
+    #[Test]
     #[TestWith(['Work', 'Report'])]
     #[TestWith(['Amy', 'Private'])]
-    public function testFilteringAMorphToByACommonFieldKeepsTheCorrectSubjectType(string $name, string $body): void
+    public function filteringAMorphToByACommonFieldKeepsTheCorrectSubjectType(string $name, string $body): void
     {
         [$folder, $user] = $this->createSubjectsWithNotes();
         $this->assertSame($folder->getKey(), $user->getKey());
@@ -57,7 +59,8 @@ class FolderTest extends TestCase
         $this->assertSame($name, $note->subject?->getAttribute('name'));
     }
 
-    public function testFilteringTheMorphColumnsDirectlyNeedsNoSubjectQuery(): void
+    #[Test]
+    public function filteringTheMorphColumnsDirectlyNeedsNoSubjectQuery(): void
     {
         [, $user] = $this->createSubjectsWithNotes();
         request()->replace(['filter' => ['subject_type' => $user->getMorphClass(), 'subject_id' => $user->getKey()]]);
@@ -68,7 +71,8 @@ class FolderTest extends TestCase
         $this->assertSame(['Private'], $notes->pluck('body')->all());
     }
 
-    public function testSortingByParentKeepsTheNoteCountAndOnlyTheSelectedFolderColumns(): void
+    #[Test]
+    public function sortingByParentKeepsTheNoteCountAndOnlyTheSelectedFolderColumns(): void
     {
         $work = Folder::create(['name' => 'Work']);
         $home = Folder::create(['name' => 'Home']);
@@ -89,7 +93,8 @@ class FolderTest extends TestCase
         ], $folders->toArray());
     }
 
-    public function testSecondParentSortBreaksTiesWithoutChangingTheFirstPriority(): void
+    #[Test]
+    public function secondParentSortBreaksTiesWithoutChangingTheFirstPriority(): void
     {
         foreach (['Sales', 'Accounts', 'Sales'] as $index => $name) {
             $parent = Folder::create(['name' => $name]);
@@ -104,7 +109,8 @@ class FolderTest extends TestCase
         $this->assertSame(['Report 1', 'Report 2', 'Report 0'], $reports->pluck('name')->all());
     }
 
-    public function testNestedIncludeStopsAtAMissingParentWithoutQueryingAncestors(): void
+    #[Test]
+    public function nestedIncludeStopsAtAMissingParentWithoutQueryingAncestors(): void
     {
         Folder::create(['name' => 'Root']);
         request()->replace(['include' => 'parent.parent']);
@@ -116,7 +122,8 @@ class FolderTest extends TestCase
         $this->assertNull($root->parent);
     }
 
-    public function testRootOrNoteSearchKeepsMatchesWithoutNotesAndRespectsTheBaseQuery(): void
+    #[Test]
+    public function rootOrNoteSearchKeepsMatchesWithoutNotesAndRespectsTheBaseQuery(): void
     {
         Folder::create(['name' => 'Budget']);
         $reports = Folder::create(['name' => 'Reports']);
@@ -142,7 +149,8 @@ class FolderTest extends TestCase
         $this->assertSame(['Budget', 'Reports'], $folders->pluck('name')->all());
     }
 
-    public function testDeepPartialSearchDoesNotMatchAShallowerAncestor(): void
+    #[Test]
+    public function deepPartialSearchDoesNotMatchAShallowerAncestor(): void
     {
         $root = Folder::create(['name' => 'Workspace']);
         $parent = $root;
@@ -158,7 +166,8 @@ class FolderTest extends TestCase
         $this->assertSame(['Invoices'], $query->pluck('name')->all());
     }
 
-    public function testNestedIncludeAndIndependentMorphIncludeLoadTogether(): void
+    #[Test]
+    public function nestedIncludeAndIndependentMorphIncludeLoadTogether(): void
     {
         [$root] = $this->createSubjectsWithNotes();
         $parent = Folder::create(['name' => 'Reports', 'parent_id' => $root->getKey()]);
@@ -178,9 +187,10 @@ class FolderTest extends TestCase
     }
 
     /** @param array<string, mixed> $filter */
+    #[Test]
     #[TestWith(['name', ['parent.name' => 'Photos', 'parent.parent.name' => 'Work']])]
     #[TestWith(['folder_code', ['parent' => ['folder_code' => 'P', 'parent' => ['folder_code' => 'W']]]])]
-    public function testTheSameRelationCanBeFilteredAtTwoDepths(string $column, array $filter): void
+    public function theSameRelationCanBeFilteredAtTwoDepths(string $column, array $filter): void
     {
         foreach (['Work', 'Home'] as $root) {
             $folder = Folder::create(['name' => $root, 'folder_code' => $root[0]]);
@@ -200,7 +210,8 @@ class FolderTest extends TestCase
         $this->assertSame(['Work Photos'], $folders->pluck('name')->all());
     }
 
-    public function testSortingByParentKeepsRootsAndUsesTheParentName(): void
+    #[Test]
+    public function sortingByParentKeepsRootsAndUsesTheParentName(): void
     {
         $work = Folder::create(['name' => 'Work']);
         $home = Folder::create(['name' => 'Home']);
@@ -214,7 +225,8 @@ class FolderTest extends TestCase
         $this->assertSame(['B', 'A', 'Home', 'Work'], $folders->pluck('name')->all());
     }
 
-    public function testMorphManyFiltersAndIncludesRespectTheSubjectType(): void
+    #[Test]
+    public function morphManyFiltersAndIncludesRespectTheSubjectType(): void
     {
         [$folder, $user] = $this->createSubjectsWithNotes();
         $this->assertSame($folder->getKey(), $user->getKey());
@@ -240,7 +252,8 @@ class FolderTest extends TestCase
         return [$folder, $user];
     }
 
-    public function testReverseMorphIncludeLoadsEachConcreteModel(): void
+    #[Test]
+    public function reverseMorphIncludeLoadsEachConcreteModel(): void
     {
         [$folder, $user] = $this->createSubjectsWithNotes();
         request()->replace(['include' => 'subject']);

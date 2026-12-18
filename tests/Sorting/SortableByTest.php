@@ -18,6 +18,7 @@ use Orchid\Filters\Types\Like;
 use Orchid\Filters\Types\Range;
 use Orchid\Filters\Types\Where;
 use Orchid\Filters\Types\WhereIn;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\TestWith;
 
 class SortableByTest extends TestCase
@@ -78,11 +79,12 @@ class SortableByTest extends TestCase
     }
 
     /** @param class-string<Where|Like|WhereIn|Range> $filter */
+    #[Test]
     #[TestWith(['name', Where::class, 'Alpha'])]
     #[TestWith(['name', Like::class, 'lph'])]
     #[TestWith(['name', WhereIn::class, 'Alpha,Gamma'])]
     #[TestWith(['id', Range::class, ['from' => 0]])]
-    public function testCustomJoinLeavesUnqualifiedFilterColumnsAmbiguous(
+    public function customJoinLeavesUnqualifiedFilterColumnsAmbiguous(
         string $column, string $filter, mixed $value,
     ): void {
         $this->createProfilesWithConflictingColumns();
@@ -97,10 +99,11 @@ class SortableByTest extends TestCase
     }
 
     /** @param class-string<Where|Like|WhereIn> $filter */
+    #[Test]
     #[TestWith([Where::class, 'Alpha'])]
     #[TestWith([Like::class, 'lph'])]
     #[TestWith([WhereIn::class, 'Alpha,Gamma'])]
-    public function testQualifiedFilterUsesTheBaseNameAfterACustomJoin(string $filter, string $value): void
+    public function qualifiedFilterUsesTheBaseNameAfterACustomJoin(string $filter, string $value): void
     {
         $this->createProfilesWithConflictingColumns();
         $column = 'sortable_test_rows.name';
@@ -111,7 +114,8 @@ class SortableByTest extends TestCase
         $this->assertSame(['Riga'], $query->pluck('sortable_test_profiles.city')->all());
     }
 
-    public function testQualifiedRangeUsesTheBaseIdAfterACustomJoin(): void
+    #[Test]
+    public function qualifiedRangeUsesTheBaseIdAfterACustomJoin(): void
     {
         $this->createProfilesWithConflictingColumns();
         $column = 'sortable_test_rows.id';
@@ -123,7 +127,8 @@ class SortableByTest extends TestCase
         $this->assertSame(['Riga'], $query->pluck('sortable_test_profiles.city')->all());
     }
 
-    public function testCustomJoinLeavesAnUnqualifiedSortColumnAmbiguous(): void
+    #[Test]
+    public function customJoinLeavesAnUnqualifiedSortColumnAmbiguous(): void
     {
         $this->createProfilesWithConflictingColumns();
         request()->replace(['sort' => ['name', 'profile.city']]);
@@ -136,7 +141,8 @@ class SortableByTest extends TestCase
         $query->pluck('sortable_test_profiles.city');
     }
 
-    public function testQualifiedSortUsesTheBaseNameAfterACustomJoin(): void
+    #[Test]
+    public function qualifiedSortUsesTheBaseNameAfterACustomJoin(): void
     {
         $this->createProfilesWithConflictingColumns();
         $column = 'sortable_test_rows.name';
@@ -147,7 +153,8 @@ class SortableByTest extends TestCase
         $this->assertSame(['Riga', 'Oslo'], $query->pluck('sortable_test_profiles.city')->all());
     }
 
-    public function testLazyChunksKeepTheRequestedOrder(): void
+    #[Test]
+    public function lazyChunksKeepTheRequestedOrder(): void
     {
         request()->replace(['sort' => 'name']);
 
@@ -156,7 +163,8 @@ class SortableByTest extends TestCase
         $this->assertSame(['Alpha', 'Beta'], $names->all());
     }
 
-    public function testRequestedOrderFollowsTheExistingRawOrderAndKeepsItsBinding(): void
+    #[Test]
+    public function requestedOrderFollowsTheExistingRawOrderAndKeepsItsBinding(): void
     {
         request()->replace(['sort' => 'name']);
 
@@ -166,14 +174,16 @@ class SortableByTest extends TestCase
         $this->assertSame(['Beta'], $query->getBindings());
     }
 
-    public function testRepeatedPlainSortKeepsTheFirstPositionAndLastDirection(): void
+    #[Test]
+    public function repeatedPlainSortKeepsTheFirstPositionAndLastDirection(): void
     {
         request()->replace(['sort' => ['name', 'id', '-name']]);
 
         $this->assertStringEndsWith('order by "name" desc, "id" asc', SortableTestRow::filter()->toSql());
     }
 
-    public function testAnUndeclaredSortCannotOverrideTheDeclaredJsonPath(): void
+    #[Test]
+    public function anUndeclaredSortCannotOverrideTheDeclaredJsonPath(): void
     {
         request()->replace(['sort' => ['metadata.rank', '-metadata->rank']]);
 
@@ -184,7 +194,8 @@ class SortableByTest extends TestCase
         $this->assertSame(['Beta', 'Alpha'], $names->all());
     }
 
-    public function testSortingByALiteralDotDoesNotMarkTheNestedKeyAsSorted(): void
+    #[Test]
+    public function sortingByALiteralDotDoesNotMarkTheNestedKeyAsSorted(): void
     {
         request()->replace(['sort' => 'metadata->section.name']);
 
@@ -195,9 +206,10 @@ class SortableByTest extends TestCase
     }
 
     /** @param list<string> $expected */
+    #[Test]
     #[TestWith(['metadata->rank', ['Alpha', 'Beta']])]
     #[TestWith(['-metadata->rank', ['Beta', 'Alpha']])]
-    public function testDeclaredJsonPathSortsByRank(string $sort, array $expected): void
+    public function declaredJsonPathSortsByRank(string $sort, array $expected): void
     {
         request()->replace(['sort' => $sort]);
 
@@ -206,9 +218,10 @@ class SortableByTest extends TestCase
         $this->assertSame($expected, $names->all());
     }
 
+    #[Test]
     #[TestWith(['metadata->scores->0', 'asc'])]
     #[TestWith(['-metadata->scores->0', 'desc'])]
-    public function testSortByTheFirstScore(string $sort, string $direction): void
+    public function sortByTheFirstScore(string $sort, string $direction): void
     {
         request()->replace(['sort' => $sort]);
 
@@ -218,20 +231,22 @@ class SortableByTest extends TestCase
         );
     }
 
+    #[Test]
     #[TestWith(['metadata.rank'])]
     #[TestWith(['metadata.section.name'])]
     #[TestWith(['metadata.scores.0'])]
     #[TestWith(['-metadata.scores.0'])]
     #[TestWith(['metadata.scores[0]'])]
     #[TestWith(['metadata->scores[0]'])]
-    public function testOnlyDeclaredJsonPathsAreSortable(string $sort): void
+    public function onlyDeclaredJsonPathsAreSortable(string $sort): void
     {
         request()->replace(['sort' => $sort]);
 
         $this->assertSame('select * from "sortable_test_rows"', SortableTestRow::filter()->toSql());
     }
 
-    public function testCustomSortMustResolveToACallable(): void
+    #[Test]
+    public function customSortMustResolveToACallable(): void
     {
         request()->replace(['sort' => 'title']);
 
@@ -241,7 +256,8 @@ class SortableByTest extends TestCase
         SortableTestRow::filterOnly(sortableBy: ['title' => \stdClass::class]);
     }
 
-    public function testDeclaredJsonPathDoesNotAllowSiblingPaths(): void
+    #[Test]
+    public function declaredJsonPathDoesNotAllowSiblingPaths(): void
     {
         request()->replace(['sort' => 'metadata->priority']);
 
@@ -252,7 +268,8 @@ class SortableByTest extends TestCase
         $this->assertSame(['Beta', 'Alpha'], $names->all());
     }
 
-    public function testExplicitSortUsesTheColumnsOfASubquery(): void
+    #[Test]
+    public function explicitSortUsesTheColumnsOfASubquery(): void
     {
         request()->replace(['sort' => '-id']);
 
@@ -268,9 +285,10 @@ class SortableByTest extends TestCase
     }
 
     /** @param class-string<HttpFilter> $filter */
+    #[Test]
     #[TestWith([HttpFilter::class])]
     #[TestWith([OrderingNameHttpFilter::class])]
-    public function testDeclaredJsonKeyPreservesALiteralDot(string $filter): void
+    public function declaredJsonKeyPreservesALiteralDot(string $filter): void
     {
         request()->replace(['sort' => 'metadata->section.name']);
 
@@ -281,7 +299,8 @@ class SortableByTest extends TestCase
         $this->assertSame(['Alpha', 'Beta'], $names->all());
     }
 
-    public function testArrowsSelectTheNestedJsonKey(): void
+    #[Test]
+    public function arrowsSelectTheNestedJsonKey(): void
     {
         request()->replace(['sort' => 'metadata->section->name']);
 
@@ -292,6 +311,7 @@ class SortableByTest extends TestCase
         $this->assertSame(['Beta', 'Alpha'], $names->all());
     }
 
+    #[Test]
     #[TestWith(['name.foo'])]
     #[TestWith(['name->foo'])]
     #[TestWith(['metadata->priority'])]
@@ -299,7 +319,7 @@ class SortableByTest extends TestCase
     #[TestWith(['metadata.scores[first]'])]
     #[TestWith(['metadata->scores[0]extra'])]
     #[TestWith(['unlisted.scores.0'])]
-    public function testAllowingAColumnDoesNotAllowPathsBelowIt(string $sort): void
+    public function allowingAColumnDoesNotAllowPathsBelowIt(string $sort): void
     {
         request()->replace(['sort' => $sort]);
 
@@ -309,7 +329,8 @@ class SortableByTest extends TestCase
         $this->assertSame(['Beta', 'Alpha'], $query->pluck('name')->all());
     }
 
-    public function testALiteralDotDoesNotMatchANestedJsonKey(): void
+    #[Test]
+    public function aLiteralDotDoesNotMatchANestedJsonKey(): void
     {
         request()->replace(['sort' => 'metadata->section.name']);
 
@@ -318,7 +339,8 @@ class SortableByTest extends TestCase
         $this->assertSame('select * from "sortable_test_rows"', $query->toSql());
     }
 
-    public function testDeclaredJsonColumnSortsByArrayIndexAtTheStartOfAPath(): void
+    #[Test]
+    public function declaredJsonColumnSortsByArrayIndexAtTheStartOfAPath(): void
     {
         DB::table('sortable_test_rows')->where('name', 'Beta')->update([
             'metadata' => '[{"scores":[9]}]',
@@ -337,7 +359,8 @@ class SortableByTest extends TestCase
         $this->assertSame(['Alpha', 'Beta'], $names->all());
     }
 
-    public function testExplicitPlainSortStillUsesTheInjectedHttpFilter(): void
+    #[Test]
+    public function explicitPlainSortStillUsesTheInjectedHttpFilter(): void
     {
         request()->replace(['sort' => '-name']);
 
@@ -348,7 +371,8 @@ class SortableByTest extends TestCase
         $this->assertSame(['Alpha', 'Beta'], $names->all());
     }
 
-    public function testDeclaredJsonSortUsesTheInjectedHttpFilter(): void
+    #[Test]
+    public function declaredJsonSortUsesTheInjectedHttpFilter(): void
     {
         DB::table('sortable_test_rows')->insert([
             'name'          => 'Gamma',
@@ -366,9 +390,10 @@ class SortableByTest extends TestCase
     }
 
     /** @param list<string> $expected */
+    #[Test]
     #[TestWith(['accounts.name', ['Alpha', 'Beta']])]
     #[TestWith(['-accounts.name', ['Beta', 'Alpha']])]
-    public function testCustomSortUsesTheTableAliasAndDirection(string $sort, array $expected): void
+    public function customSortUsesTheTableAliasAndDirection(string $sort, array $expected): void
     {
         request()->replace(['sort' => $sort]);
 
@@ -380,7 +405,8 @@ class SortableByTest extends TestCase
         $this->assertSame($expected, $names->all());
     }
 
-    public function testRepeatedCustomSortKeepsItsPositionAndUsesTheLastDirection(): void
+    #[Test]
+    public function repeatedCustomSortKeepsItsPositionAndUsesTheLastDirection(): void
     {
         Schema::create('sortable_test_profiles', function (Blueprint $table): void {
             $table->unsignedBigInteger('row_id');

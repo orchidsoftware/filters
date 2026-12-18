@@ -8,15 +8,17 @@ use Illuminate\Http\Request;
 use Orchestra\Testbench\TestCase;
 use Orchid\Filters\HttpFilter;
 use Orchid\Filters\Tests\Fixtures\FilteredPost;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
 class BindingsTest extends TestCase
 {
+    #[Test]
     #[TestWith(["title\n"])]
     #[TestWith(["unknown\r\ntitle"])]
     #[TestWith(["title\nunknown"])]
-    public function testMultilineKeysCannotSelectAFilterOrSort(string $key): void
+    public function multilineKeysCannotSelectAFilterOrSort(string $key): void
     {
         $request = Request::create('/posts?'.http_build_query([
             'filter' => [$key => 'ignored', 'author_id' => 7],
@@ -29,7 +31,8 @@ class BindingsTest extends TestCase
         $this->assertSame(['7'], $query->getBindings());
     }
 
-    public function testLongCommaSeparatedListKeepsTheFollowingBindingInPosition(): void
+    #[Test]
+    public function longCommaSeparatedListKeepsTheFollowingBindingInPosition(): void
     {
         $statuses = array_map(static fn (int $number) => "status-$number", range(1, 20000));
         request()->replace(['filter' => ['status' => implode(',', $statuses), 'score' => 0]]);
@@ -40,7 +43,8 @@ class BindingsTest extends TestCase
         $this->assertSame([...$statuses, 0], $query->getBindings());
     }
 
-    public function testNamedListKeysCannotBecomeColumnNamesOrOperators(): void
+    #[Test]
+    public function namedListKeysCannotBecomeColumnNamesOrOperators(): void
     {
         $request = Request::create('/posts?filter[status][first]=draft&filter[status][not]=public');
 
@@ -50,7 +54,8 @@ class BindingsTest extends TestCase
         $this->assertSame(['draft', 'public'], $query->getBindings());
     }
 
-    public function testLikeBindsTheEntireTermIncludingTheNullByte(): void
+    #[Test]
+    public function likeBindsTheEntireTermIncludingTheNullByte(): void
     {
         $request = Request::create('/posts?filter[title]=Alpha%00Beta');
 
@@ -61,7 +66,8 @@ class BindingsTest extends TestCase
         $this->assertSame(["%Alpha\0Beta%"], $query->getBindings());
     }
 
-    public function testSparseListIndexesDoNotDropValuesOrChangeTheirOrder(): void
+    #[Test]
+    public function sparseListIndexesDoNotDropValuesOrChangeTheirOrder(): void
     {
         $request = Request::create('/posts?filter[status][4]=published&filter[status][9]=draft');
 
@@ -71,13 +77,14 @@ class BindingsTest extends TestCase
         $this->assertSame(['published', 'draft'], $query->getBindings());
     }
 
+    #[Test]
     #[TestWith(['false'])]
     #[TestWith(['0'])]
     #[TestWith(['-42'])]
     #[TestWith(['550e8400-e29b-41d4-a716-446655440000'])]
     #[TestWith(['>=10'])]
     #[TestWith(['a=b,c'])]
-    public function testExactFiltersKeepTheOriginalString(string $value): void
+    public function exactFiltersKeepTheOriginalString(string $value): void
     {
         request()->replace(['filter' => ['author_id' => $value]]);
 
@@ -87,7 +94,8 @@ class BindingsTest extends TestCase
         $this->assertSame([$value], $query->getBindings());
     }
 
-    public function testOnlyListFiltersSplitCommaSeparatedValues(): void
+    #[Test]
+    public function onlyListFiltersSplitCommaSeparatedValues(): void
     {
         $request = new Request(['filter' => ['title' => 'one, two', 'status' => 'draft, public']]);
         $filter = new HttpFilter($request);
@@ -98,7 +106,8 @@ class BindingsTest extends TestCase
         $this->assertSame('draft, public', $filter->filterValue('status'));
     }
 
-    public function testBlankUpperBoundKeepsTheNegativeLowerBound(): void
+    #[Test]
+    public function blankUpperBoundKeepsTheNegativeLowerBound(): void
     {
         request()->replace(['filter' => ['score' => ['from' => '-2.5', 'to' => ' ']]]);
 
@@ -108,7 +117,8 @@ class BindingsTest extends TestCase
         $this->assertSame(['-2.5'], $query->getBindings());
     }
 
-    public function testRequestCannotWidenTheSelectionOrReplaceAnAuthorConstraint(): void
+    #[Test]
+    public function requestCannotWidenTheSelectionOrReplaceAnAuthorConstraint(): void
     {
         request()->replace([
             'fields' => '*',
@@ -125,7 +135,8 @@ class BindingsTest extends TestCase
         $this->assertSame([7, 8, '%0%'], $query->getBindings());
     }
 
-    public function testOnlyNamedRangeBoundsCanAddConditions(): void
+    #[Test]
+    public function onlyNamedRangeBoundsCanAddConditions(): void
     {
         request()->replace(['filter' => ['score' => [
             'from' => '0',
@@ -139,7 +150,8 @@ class BindingsTest extends TestCase
         $this->assertSame(['0', "10' or 'x' = 'x"], $query->getBindings());
     }
 
-    public function testDateRangeBindsBothValuesWithoutInterpretingSqlPunctuation(): void
+    #[Test]
+    public function dateRangeBindsBothValuesWithoutInterpretingSqlPunctuation(): void
     {
         $end = "2026-01-31' --";
         request()->replace(['filter' => ['published_at' => ['from' => '2026-01-01', 'to' => $end]]]);
@@ -154,7 +166,8 @@ class BindingsTest extends TestCase
         $this->assertSame(['2026-01-01', $end], $query->getBindings());
     }
 
-    public function testArrayListPreservesSpacesAndZero(): void
+    #[Test]
+    public function arrayListPreservesSpacesAndZero(): void
     {
         $request = Request::create('/posts?filter[status][]=+draft+&filter[status][]=0');
 
@@ -163,7 +176,8 @@ class BindingsTest extends TestCase
         $this->assertSame([' draft ', '0'], $query->getBindings());
     }
 
-    public function testSqlPunctuationInFilterValuesOnlyChangesBindings(): void
+    #[Test]
+    public function sqlPunctuationInFilterValuesOnlyChangesBindings(): void
     {
         $text = "O'Reilly; -- draft";
 
@@ -183,7 +197,8 @@ class BindingsTest extends TestCase
         $this->assertSame([$text, "%$text%", "%$text%"], $query->getBindings());
     }
 
-    public function testEachListItemIsBoundSeparatelyEvenWhenItContainsQuotesOrCommas(): void
+    #[Test]
+    public function eachListItemIsBoundSeparatelyEvenWhenItContainsQuotesOrCommas(): void
     {
         $statuses = ['draft', "editor's pick", 'archived, pending'];
 
@@ -195,7 +210,8 @@ class BindingsTest extends TestCase
         $this->assertSame($statuses, $query->getBindings());
     }
 
-    public function testSqlExpressionsCannotReplaceDeclaredFilterOrSortKeys(): void
+    #[Test]
+    public function sqlExpressionsCannotReplaceDeclaredFilterOrSortKeys(): void
     {
         request()->replace([
             'filter' => [
@@ -217,10 +233,11 @@ class BindingsTest extends TestCase
         $this->assertSame([true, 7], $query->getBindings());
     }
 
+    #[Test]
     #[TestWith(['metadata->rank desc'])]
     #[TestWith(['metadata.rank, title'])]
     #[TestWith(['metadata->"rank"'])]
-    public function testInvalidJsonSortPathsAreIgnored(string $sort): void
+    public function invalidJsonSortPathsAreIgnored(string $sort): void
     {
         $request = Request::create('/posts?'.http_build_query(['sort' => $sort]));
 
@@ -229,7 +246,8 @@ class BindingsTest extends TestCase
         $this->assertSame('select * from "posts"', $query->toSql());
     }
 
-    public function testUnknownColumnsAreIgnored(): void
+    #[Test]
+    public function unknownColumnsAreIgnored(): void
     {
         request()->replace([
             'filter' => ['unknown' => 'ignored'],
@@ -242,16 +260,18 @@ class BindingsTest extends TestCase
         $this->assertSame([], $query->getBindings());
     }
 
+    #[Test]
     #[TestWith(['email'])]
     #[TestWith(['content->name'])]
-    public function testValidColumnNamesRemainUnchanged(string $column): void
+    public function validColumnNamesRemainUnchanged(string $column): void
     {
         $this->assertSame($column, HttpFilter::sanitize($column));
     }
 
+    #[Test]
     #[TestWith(['metadata->->name'])]
     #[TestWith(['email->"%27))%23injectedSQL'])]
-    public function testInvalidColumnNamesAreRejected(string $column): void
+    public function invalidColumnNamesAreRejected(string $column): void
     {
         try {
             HttpFilter::sanitize($column);

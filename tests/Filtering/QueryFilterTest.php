@@ -8,16 +8,18 @@ use Illuminate\Database\Eloquent\Builder;
 use Orchestra\Testbench\TestCase;
 use Orchid\Filters\QueryFilter;
 use Orchid\Filters\Tests\Fixtures\User;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\TestWith;
 
 class QueryFilterTest extends TestCase
 {
     /** @param array<string, mixed> $input */
+    #[Test]
     #[TestWith(['unused', ['verified' => 0]])]
     #[TestWith(['address.*', ['address' => ['city' => 'Paris']]])]
     #[TestWith(['*.address.*', ['home.address.city' => 'Paris']])]
     #[TestWith(['address.city', ['address' => ['city' => null]]])]
-    public function testMatchingPathsActivateTheFilter(string $pattern, array $input): void
+    public function matchingPathsActivateTheFilter(string $pattern, array $input): void
     {
         request()->replace($input);
 
@@ -26,7 +28,8 @@ class QueryFilterTest extends TestCase
         $this->assertSame('select * from "users" where "verified_at" is not null', $query->toSql());
     }
 
-    public function testAFilterCanRequireAnExplicitOptIn(): void
+    #[Test]
+    public function aFilterCanRequireAnExplicitOptIn(): void
     {
         $filter = new class extends QueryFilter
         {
@@ -48,7 +51,8 @@ class QueryFilterTest extends TestCase
         $this->assertSame('select * from "users" where "verified_at" is not null', User::filterOnly([$filter])->toSql());
     }
 
-    public function testAParentKeyDoesNotMatchAChildPattern(): void
+    #[Test]
+    public function aParentKeyDoesNotMatchAChildPattern(): void
     {
         request()->replace(['address' => 'Paris']);
 

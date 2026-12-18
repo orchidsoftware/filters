@@ -15,6 +15,7 @@ use Orchid\Filters\Tests\Fixtures\FilteredPost;
 use Orchid\Filters\Types\DateRange;
 use Orchid\Filters\Types\Where;
 use Orchid\Filters\Types\WhereIn;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\TestWith;
 
 class PostEndpointTest extends TestCase
@@ -43,7 +44,8 @@ class PostEndpointTest extends TestCase
         Route::get('/posts', fn () => ArchivedPost::filter()->defaultSort('id')->paginate(2)->withQueryString());
     }
 
-    public function testTimestampListDistinguishesTwoPublicationsOnTheSameDay(): void
+    #[Test]
+    public function timestampListDistinguishesTwoPublicationsOnTheSameDay(): void
     {
         $times = '2026-01-31 00:00:00,2026-02-01 00:00:00';
         request()->replace(['filter' => ['published_at' => $times], 'sort' => 'title']);
@@ -53,10 +55,11 @@ class PostEndpointTest extends TestCase
         $this->assertSame(['Alpha', 'Delta'], $posts->pluck('title')->all());
     }
 
+    #[Test]
     #[TestWith(['public,', 3])]
     #[TestWith(['public,,draft', 4])]
     #[TestWith([',', 0])]
-    public function testEmptyListSegmentsDoNotDropTheStatusConstraint(string $statuses, int $total): void
+    public function emptyListSegmentsDoNotDropTheStatusConstraint(string $statuses, int $total): void
     {
         DB::table('posts')->insert(['title' => 'Other', 'status' => 'hidden', 'featured' => false]);
 
@@ -64,7 +67,8 @@ class PostEndpointTest extends TestCase
             ->assertOk()->assertJsonPath('total', $total);
     }
 
-    public function testCursorUsesTheSecondSortWhenPublicationTimesMatchAcrossPages(): void
+    #[Test]
+    public function cursorUsesTheSecondSortWhenPublicationTimesMatchAcrossPages(): void
     {
         DB::table('posts')->where('title', 'Alpha')->update(['published_at' => '2026-01-31 23:59:59']);
         DB::table('posts')->where('title', 'Gamma')->update(['published_at' => '2026-01-30 12:00:00']);
@@ -80,7 +84,8 @@ class PostEndpointTest extends TestCase
             ->assertJsonPath('data.0.title', 'Beta')->assertJsonPath('next_page_url', null);
     }
 
-    public function testEmptyFilteredCursorPageHasNoNavigationLinks(): void
+    #[Test]
+    public function emptyFilteredCursorPageHasNoNavigationLinks(): void
     {
         Route::get('/feed', fn () => ArchivedPost::filter()->cursorPaginate(2));
 
@@ -90,7 +95,8 @@ class PostEndpointTest extends TestCase
             ->assertJsonPath('prev_page_url', null);
     }
 
-    public function testSimplePaginationKeepsBothListValuesInTheNextLink(): void
+    #[Test]
+    public function simplePaginationKeepsBothListValuesInTheNextLink(): void
     {
         DB::table('posts')->insert(['title' => 'Charlie', 'status' => 'hidden', 'featured' => false]);
         Route::get('/feed', fn () => ArchivedPost::filter()->simplePaginate(2)->withQueryString());
@@ -104,7 +110,8 @@ class PostEndpointTest extends TestCase
             ->assertJsonPath('data.1.title', 'Gamma')->assertJsonPath('next_page_url', null);
     }
 
-    public function testFilteringAnArchivePreservesTheServerSelectedSoftDeleteScope(): void
+    #[Test]
+    public function filteringAnArchivePreservesTheServerSelectedSoftDeleteScope(): void
     {
         DB::table('posts')->whereIn('title', ['Alpha', 'Gamma'])->update(['deleted_at' => now()]);
         request()->replace(['filter' => ['status' => 'public', 'trashed' => 'with'], 'sort' => 'title']);
@@ -113,13 +120,15 @@ class PostEndpointTest extends TestCase
         $this->assertSame(['Alpha', 'Beta', 'Delta'], ArchivedPost::withTrashed()->filter()->pluck('title')->all());
     }
 
-    public function testPartialSearchIgnoresAsciiCase(): void
+    #[Test]
+    public function partialSearchIgnoresAsciiCase(): void
     {
         $this->getJson('/posts?filter[title]=LpH')->assertOk()
             ->assertJsonPath('total', 1)->assertJsonPath('data.0.title', 'Alpha');
     }
 
-    public function testLikeMatchesEloquentForTitlesContainingANullByte(): void
+    #[Test]
+    public function likeMatchesEloquentForTitlesContainingANullByte(): void
     {
         DB::table('posts')->insert(['title' => "Alpha\x00Beta", 'status' => 'public', 'featured' => false]);
 
@@ -132,11 +141,12 @@ class PostEndpointTest extends TestCase
             ->assertJsonPath('data.*.id', $expected);
     }
 
+    #[Test]
     #[TestWith(['Привет, мир'])]
     #[TestWith(['"quoted phrase"'])]
     #[TestWith(['C:\\Books'])]
     #[TestWith(["O'Reilly"])]
-    public function testSearchKeepsTheEntirePhrase(string $phrase): void
+    public function searchKeepsTheEntirePhrase(string $phrase): void
     {
         $title = "Read $phrase today";
         DB::table('posts')->insert(['title' => $title, 'status' => 'public', 'featured' => false]);
@@ -145,7 +155,8 @@ class PostEndpointTest extends TestCase
             ->assertJsonPath('total', 1)->assertJsonPath('data.0.title', $title);
     }
 
-    public function testDateAndBooleanFiltersApplyTogether(): void
+    #[Test]
+    public function dateAndBooleanFiltersApplyTogether(): void
     {
         Route::get('/archive', fn () => ArchivedPost::filterOnly(filterableBy: [
             'featured'     => Where::class,
@@ -156,9 +167,10 @@ class PostEndpointTest extends TestCase
             ->assertOk()->assertExactJson(['Beta']);
     }
 
+    #[Test]
     #[TestWith(['-title', 'Delta', 'Beta', 'Alpha'])]
     #[TestWith(['unknown', 'Beta', 'Alpha', 'Delta'])]
-    public function testCursorNavigationPreservesTheFilterAndOrder(
+    public function cursorNavigationPreservesTheFilterAndOrder(
         string $sort, string $first, string $second, string $last,
     ): void {
         Route::get('/feed', fn () => ArchivedPost::filter()->defaultSort('id')->cursorPaginate(2)->withQueryString());
@@ -177,7 +189,8 @@ class PostEndpointTest extends TestCase
             ->assertJsonPath('data.0.title', $first)->assertJsonPath('data.1.title', $second);
     }
 
-    public function testDetailLookupRespectsTheRequestedFilter(): void
+    #[Test]
+    public function detailLookupRespectsTheRequestedFilter(): void
     {
         Route::get('/posts/{title}', fn (string $title) => ArchivedPost::filter()->where('title', $title)->firstOrFail());
 
@@ -185,7 +198,8 @@ class PostEndpointTest extends TestCase
         $this->getJson('/posts/Beta?filter[status]=draft')->assertNotFound();
     }
 
-    public function testRequestedStatusesCannotOverrideTheVisibilityScope(): void
+    #[Test]
+    public function requestedStatusesCannotOverrideTheVisibilityScope(): void
     {
         request()->replace(['filter' => ['status' => 'draft,public'], 'sort' => 'title']);
 
@@ -196,7 +210,8 @@ class PostEndpointTest extends TestCase
         $this->assertSame(['Alpha', 'Beta', 'Delta'], $posts->pluck('title')->all());
     }
 
-    public function testClonedQueriesKeepIndependentFiltersAndOrders(): void
+    #[Test]
+    public function clonedQueriesKeepIndependentFiltersAndOrders(): void
     {
         $base = ArchivedPost::query()->where('featured', false);
 
@@ -212,7 +227,8 @@ class PostEndpointTest extends TestCase
         $this->assertStringEndsWith('order by "title" desc', $draft->toSql());
     }
 
-    public function testFilteringKeepsTheSoftDeleteCallback(): void
+    #[Test]
+    public function filteringKeepsTheSoftDeleteCallback(): void
     {
         request()->replace(['filter' => ['title' => 'Beta']]);
 
@@ -220,7 +236,8 @@ class PostEndpointTest extends TestCase
         $this->assertSame(['Beta'], ArchivedPost::onlyTrashed()->pluck('title')->all());
     }
 
-    public function testNextPageKeepsTheFilterAndDescendingOrder(): void
+    #[Test]
+    public function nextPageKeepsTheFilterAndDescendingOrder(): void
     {
         $page = $this->getJson('/posts?filter[status]=public&sort=-title')
             ->assertOk()
@@ -237,7 +254,8 @@ class PostEndpointTest extends TestCase
             ->assertJsonPath('data.0.title', 'Alpha');
     }
 
-    public function testMalformedParametersDoNotDiscardValidFiltersAndSorts(): void
+    #[Test]
+    public function malformedParametersDoNotDiscardValidFiltersAndSorts(): void
     {
         $this->getJson('/posts?filter[title][]=Alpha&filter[status]=public&sort[0][]=id&sort[]=-title')
             ->assertOk()
@@ -245,7 +263,8 @@ class PostEndpointTest extends TestCase
             ->assertJsonPath('data.0.title', 'Delta');
     }
 
-    public function testUndeclaredTrashedFilterCannotExposeDeletedPosts(): void
+    #[Test]
+    public function undeclaredTrashedFilterCannotExposeDeletedPosts(): void
     {
         DB::table('posts')->where('title', 'Beta')->update(['deleted_at' => now()]);
 
@@ -255,7 +274,8 @@ class PostEndpointTest extends TestCase
             ->assertJsonPath('data', []);
     }
 
-    public function testJsonFalseIsAnExactFilterValue(): void
+    #[Test]
+    public function jsonFalseIsAnExactFilterValue(): void
     {
         Route::post('/search', fn () => ArchivedPost::filterOnly(filterableBy: ['featured' => Where::class])
             ->orderBy('title')->pluck('title'));
@@ -264,9 +284,10 @@ class PostEndpointTest extends TestCase
             ->assertOk()->assertExactJson(['Alpha', 'Gamma']);
     }
 
+    #[Test]
     #[TestWith(['filter[published_at]=2026-01-31'])]
     #[TestWith(['filter[published_at][from]=2026-01-31&filter[published_at][to]=2026-01-31'])]
-    public function testCalendarDayIncludesBothEndpointsAndExcludesNull(string $query): void
+    public function calendarDayIncludesBothEndpointsAndExcludesNull(string $query): void
     {
         $this->getJson('/posts?'.$query.'&sort=title')->assertOk()
             ->assertJsonPath('total', 2)

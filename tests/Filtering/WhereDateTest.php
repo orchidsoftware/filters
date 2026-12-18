@@ -6,10 +6,12 @@ namespace Orchid\Filters\Tests\Filtering;
 
 use Orchestra\Testbench\TestCase;
 use Orchid\Filters\Tests\Fixtures\FilteredPost;
+use PHPUnit\Framework\Attributes\Test;
 
 class WhereDateTest extends TestCase
 {
-    public function testTheCreationDateIsBoundAsADate(): void
+    #[Test]
+    public function theCreationDateIsBoundAsADate(): void
     {
         request()->replace(['filter' => ['created_at' => '2023-01-15']]);
 
@@ -22,7 +24,8 @@ class WhereDateTest extends TestCase
         $this->assertSame(['2023-01-15'], $query->getBindings());
     }
 
-    public function testMissingDateLeavesTheQueryUnchanged(): void
+    #[Test]
+    public function missingDateLeavesTheQueryUnchanged(): void
     {
         $query = FilteredPost::filter();
 

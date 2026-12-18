@@ -12,12 +12,14 @@ use Orchid\Filters\Tests\Fixtures\ContactFilters;
 use Orchid\Filters\Tests\Fixtures\EmailFilter;
 use Orchid\Filters\Tests\Fixtures\NameFilter;
 use Orchid\Filters\Tests\Fixtures\User;
+use PHPUnit\Framework\Attributes\Test;
 use stdClass;
 use TypeError;
 
 class FilterableTest extends TestCase
 {
-    public function testOverriddenScopePreservesParentAndQueryChaining(): void
+    #[Test]
+    public function overriddenScopePreservesParentAndQueryChaining(): void
     {
         $user = new class extends User
         {
@@ -34,7 +36,8 @@ class FilterableTest extends TestCase
         );
     }
 
-    public function testMissingRequestKeysLeaveTheQueryUnchanged(): void
+    #[Test]
+    public function missingRequestKeysLeaveTheQueryUnchanged(): void
     {
         $sql = User::filterOnly([
             NameFilter::class,
@@ -44,7 +47,8 @@ class FilterableTest extends TestCase
         $this->assertEquals('select * from "users"', $sql);
     }
 
-    public function testOnlyTheMatchingFilterRuns(): void
+    #[Test]
+    public function onlyTheMatchingFilterRuns(): void
     {
         request()->merge([
             'name' => 'Alexandr',
@@ -58,7 +62,8 @@ class FilterableTest extends TestCase
         $this->assertEquals('select * from "users" where "name" = ?', $sql);
     }
 
-    public function testAllMatchingFiltersRun(): void
+    #[Test]
+    public function allMatchingFiltersRun(): void
     {
         request()->merge([
             'name'  => 'Alexandr',
@@ -73,7 +78,8 @@ class FilterableTest extends TestCase
         $this->assertEquals('select * from "users" where "name" = ? and "email" = ?', $sql);
     }
 
-    public function testExplicitFiltersCanBeChainedWithFilterAndDefaultSort(): void
+    #[Test]
+    public function explicitFiltersCanBeChainedWithFilterAndDefaultSort(): void
     {
         request()->merge([
             'name'  => 'Alexandr',
@@ -91,7 +97,8 @@ class FilterableTest extends TestCase
         $this->assertEquals('select * from "users" where "name" = ? and "email" = ? order by "created_at" asc', $sql);
     }
 
-    public function testDefaultSort(): void
+    #[Test]
+    public function defaultSort(): void
     {
         $sql = User::filter()->defaultSort('created_at')->toSql();
 
@@ -102,7 +109,8 @@ class FilterableTest extends TestCase
         $this->assertEquals('select * from "users" order by "created_at" desc', $sql);
     }
 
-    public function testDefaultSortWithParams(): void
+    #[Test]
+    public function defaultSortWithParams(): void
     {
         request()->merge([
             'sort' => '-created_at',
@@ -121,7 +129,8 @@ class FilterableTest extends TestCase
         $this->assertEquals('select * from "users" order by "created_at" asc', $sql);
     }
 
-    public function testAGroupAppliesTheSameFiltersAsAnArray(): void
+    #[Test]
+    public function aGroupAppliesTheSameFiltersAsAnArray(): void
     {
         request()->merge([
             'name'  => 'Alexandr',
@@ -138,7 +147,8 @@ class FilterableTest extends TestCase
         $this->assertSame($sqlApply, $sqlGroup);
     }
 
-    public function testFilterOnlySkipsModelFiltersAndSorting(): void
+    #[Test]
+    public function filterOnlySkipsModelFiltersAndSorting(): void
     {
         request()->replace(['filter' => ['id' => 42], 'sort' => '-id', 'name' => 'Jane']);
 
@@ -151,7 +161,8 @@ class FilterableTest extends TestCase
         $this->assertSame([42, 'Jane'], $combined->getBindings());
     }
 
-    public function testFilterAcceptsArraysAndGroupClasses(): void
+    #[Test]
+    public function filterAcceptsArraysAndGroupClasses(): void
     {
         request()->merge([
             'name'  => 'Alexandr',
@@ -176,7 +187,8 @@ class FilterableTest extends TestCase
         $this->assertSame($sqlGroup, $shortSqlGroup);
     }
 
-    public function testQueryFilterCanBeAppliedWithoutAScreen(): void
+    #[Test]
+    public function queryFilterCanBeAppliedWithoutAScreen(): void
     {
         $filter = new class extends QueryFilter
         {
@@ -197,7 +209,8 @@ class FilterableTest extends TestCase
         );
     }
 
-    public function testGroupCanYieldFilterClassesAndInstances(): void
+    #[Test]
+    public function groupCanYieldFilterClassesAndInstances(): void
     {
         request()->merge(['name' => 'Jane', 'email' => 'jane@example.com']);
 
@@ -212,7 +225,8 @@ class FilterableTest extends TestCase
         $this->assertSame(['Jane', 'jane@example.com'], $query->getBindings());
     }
 
-    public function testInvalidGroupCannotSilentlySkipFilters(): void
+    #[Test]
+    public function invalidGroupCannotSilentlySkipFilters(): void
     {
         app()->instance(ContactFilters::class, new stdClass);
 

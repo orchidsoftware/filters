@@ -12,10 +12,12 @@ use Orchid\Filters\QueryFilter;
 use Orchid\Filters\Tests\Fixtures\FilteredPost;
 use Orchid\Filters\Tests\Fixtures\FilteredUser;
 use Orchid\Filters\Types\Where;
+use PHPUnit\Framework\Attributes\Test;
 
 class LocalOptionsTest extends TestCase
 {
-    public function testFilteringKeepsMacrosRegisteredOnTheBaseQuery(): void
+    #[Test]
+    public function filteringKeepsMacrosRegisteredOnTheBaseQuery(): void
     {
         $base = FilteredPost::query();
         $base->macro('published', fn (Builder $query) => $query->whereNotNull('published_at'));
@@ -27,7 +29,8 @@ class LocalOptionsTest extends TestCase
         $this->assertSame([7], $filtered->getBindings());
     }
 
-    public function testAlternativeSearchTermsStayInsideTheAuthorConstraint(): void
+    #[Test]
+    public function alternativeSearchTermsStayInsideTheAuthorConstraint(): void
     {
         $search = new class extends QueryFilter
         {
@@ -49,7 +52,8 @@ class LocalOptionsTest extends TestCase
         $this->assertSame([7, 'desk', 'desk'], $query->getBindings());
     }
 
-    public function testRequestKeyOrderDoesNotChangeTheQueryOrBindings(): void
+    #[Test]
+    public function requestKeyOrderDoesNotChangeTheQueryOrBindings(): void
     {
         $parameters = ['title' => 'desk', 'author_id' => 7, 'status' => 'draft,public'];
         $first = new HttpFilter(new Request(['filter' => $parameters, 'sort' => '-title']));
@@ -62,7 +66,8 @@ class LocalOptionsTest extends TestCase
         $this->assertSame([7, '%desk%', 'draft', 'public'], $reordered->getBindings());
     }
 
-    public function testComputedColumnCanBeSortedLocally(): void
+    #[Test]
+    public function computedColumnCanBeSortedLocally(): void
     {
         request()->replace([
             'sort' => '-posts_count',
@@ -80,7 +85,8 @@ class LocalOptionsTest extends TestCase
         );
     }
 
-    public function testLocalFiltersReplaceModelFiltersButKeepModelSorts(): void
+    #[Test]
+    public function localFiltersReplaceModelFiltersButKeepModelSorts(): void
     {
         request()->replace([
             'filter' => ['title' => 'Orchid', 'author_id' => 42],
@@ -99,7 +105,8 @@ class LocalOptionsTest extends TestCase
         $this->assertSame(['Orchid'], $query->getBindings());
     }
 
-    public function testSortingContinuesOnTheBuilderReturnedByAFilter(): void
+    #[Test]
+    public function sortingContinuesOnTheBuilderReturnedByAFilter(): void
     {
         request()->replace(['sort' => '-title']);
 
@@ -110,7 +117,8 @@ class LocalOptionsTest extends TestCase
         $this->assertSame($sql, FilteredPost::filterOnly(filterableBy: $filters, sortableBy: ['title'])->toSql());
     }
 
-    public function testFilterOnlyDoesNotInheritOmittedLists(): void
+    #[Test]
+    public function filterOnlyDoesNotInheritOmittedLists(): void
     {
         request()->replace([
             'filter' => ['title' => 'Orchid', 'author_id' => 42],
@@ -125,7 +133,8 @@ class LocalOptionsTest extends TestCase
         $this->assertSame('select * from "posts" order by "title" desc', $sorted->toSql());
     }
 
-    public function testLocalSortsAreLimitedToOneQuery(): void
+    #[Test]
+    public function localSortsAreLimitedToOneQuery(): void
     {
         $filter = new HttpFilter(new Request([
             'filter' => ['author_id' => 42],
@@ -150,7 +159,8 @@ class LocalOptionsTest extends TestCase
         );
     }
 
-    public function testEmptyListsDisableModelFiltersAndSorts(): void
+    #[Test]
+    public function emptyListsDisableModelFiltersAndSorts(): void
     {
         request()->replace([
             'filter' => ['title' => 'Orchid'],

@@ -12,10 +12,12 @@ use Orchid\Filters\Attributes\SortableBy;
 use Orchid\Filters\Filterable;
 use Orchid\Filters\Types\Like;
 use Orchid\Filters\Types\Where;
+use PHPUnit\Framework\Attributes\Test;
 
 class FilterAttributesTest extends TestCase
 {
-    public function testFiltersAndSortsAreInheritedThroughMultipleLevels(): void
+    #[Test]
+    public function filtersAndSortsAreInheritedThroughMultipleLevels(): void
     {
         request()->replace([
             'filter' => ['name' => 'Taylor'],
@@ -31,7 +33,8 @@ class FilterAttributesTest extends TestCase
         $this->assertSame(['%Taylor%'], $query->getBindings());
     }
 
-    public function testChildFiltersReplaceParentFiltersAndKeepInheritedSorts(): void
+    #[Test]
+    public function childFiltersReplaceParentFiltersAndKeepInheritedSorts(): void
     {
         request()->replace([
             'filter' => ['id' => 1, 'email' => 'taylor@example.com'],
@@ -47,7 +50,8 @@ class FilterAttributesTest extends TestCase
         $this->assertSame(['taylor@example.com'], $query->getBindings());
     }
 
-    public function testChildSortsReplaceParentSortsAndKeepInheritedFilters(): void
+    #[Test]
+    public function childSortsReplaceParentSortsAndKeepInheritedFilters(): void
     {
         request()->replace([
             'filter' => ['name' => 'Taylor'],
@@ -63,7 +67,8 @@ class FilterAttributesTest extends TestCase
         $this->assertSame(['%Taylor%'], $query->getBindings());
     }
 
-    public function testEmptyFiltersDisableInheritedFiltersWithoutDisablingSorts(): void
+    #[Test]
+    public function emptyFiltersDisableInheritedFiltersWithoutDisablingSorts(): void
     {
         request()->replace([
             'filter' => ['id' => 1],
@@ -76,7 +81,8 @@ class FilterAttributesTest extends TestCase
         $this->assertSame([], $query->getBindings());
     }
 
-    public function testEmptyAttributesDisableBothInheritedLists(): void
+    #[Test]
+    public function emptyAttributesDisableBothInheritedLists(): void
     {
         request()->replace([
             'filter' => ['id' => 1],
@@ -89,7 +95,8 @@ class FilterAttributesTest extends TestCase
         $this->assertSame([], $query->getBindings());
     }
 
-    public function testEmptySortsDisableInheritedSortsWithoutDisablingFilters(): void
+    #[Test]
+    public function emptySortsDisableInheritedSortsWithoutDisablingFilters(): void
     {
         request()->replace([
             'filter' => ['id' => 1],
@@ -102,7 +109,8 @@ class FilterAttributesTest extends TestCase
         $this->assertSame([1], $query->getBindings());
     }
 
-    public function testMissingAttributesAllowNoFiltersOrSorts(): void
+    #[Test]
+    public function missingAttributesAllowNoFiltersOrSorts(): void
     {
         request()->replace([
             'filter' => ['id' => 1],
@@ -115,7 +123,8 @@ class FilterAttributesTest extends TestCase
         $this->assertSame([], $query->getBindings());
     }
 
-    public function testExplicitSortsCanUseAHandlerForASingleProperty(): void
+    #[Test]
+    public function explicitSortsCanUseAHandlerForASingleProperty(): void
     {
         request()->replace(['sort' => ['name', '-id']]);
 
@@ -127,7 +136,8 @@ class FilterAttributesTest extends TestCase
         );
     }
 
-    public function testCustomSortRequiresAnExactPropertyMatch(): void
+    #[Test]
+    public function customSortRequiresAnExactPropertyMatch(): void
     {
         request()->replace(['sort' => 'name.path']);
 
@@ -136,7 +146,8 @@ class FilterAttributesTest extends TestCase
         $this->assertSame('select * from "users"', $query->toSql());
     }
 
-    public function testUndeclaredColumnsCannotBeFilteredOrSorted(): void
+    #[Test]
+    public function undeclaredColumnsCannotBeFilteredOrSorted(): void
     {
         request()->replace([
             'filter' => ['password' => 'secret'],

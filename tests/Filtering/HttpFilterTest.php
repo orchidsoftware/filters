@@ -12,11 +12,13 @@ use Orchid\Filters\Tests\Fixtures\FilteredPost;
 use Orchid\Filters\Tests\Fixtures\FilteredUser;
 use Orchid\Filters\Tests\Fixtures\Role;
 use Orchid\Filters\Types\Where;
+use PHPUnit\Framework\Attributes\Test;
 use RuntimeException;
 
 class HttpFilterTest extends TestCase
 {
-    public function testMalformedFilterContainerDoesNotDisableValidSorting(): void
+    #[Test]
+    public function malformedFilterContainerDoesNotDisableValidSorting(): void
     {
         $request = Request::create('/posts?filter=title&sort=-title');
 
@@ -26,7 +28,8 @@ class HttpFilterTest extends TestCase
         $this->assertSame([], $query->getBindings());
     }
 
-    public function testMixedJsonSortValuesKeepOnlyDeclaredStringKeys(): void
+    #[Test]
+    public function mixedJsonSortValuesKeepOnlyDeclaredStringKeys(): void
     {
         $request = Request::create(
             '/posts',
@@ -40,7 +43,8 @@ class HttpFilterTest extends TestCase
         $this->assertSame('select * from "posts" order by "title" desc', $query->toSql());
     }
 
-    public function testBuildUsesTheInjectedRequestForExplicitFilters(): void
+    #[Test]
+    public function buildUsesTheInjectedRequestForExplicitFilters(): void
     {
         request()->replace(['filter' => ['title' => 'desk']]);
         $request = Request::create('/posts?filter[title]=book');
@@ -51,7 +55,8 @@ class HttpFilterTest extends TestCase
         $this->assertSame(['book'], $query->getBindings());
     }
 
-    public function testInvalidFilterBindingsIdentifyTheColumn(): void
+    #[Test]
+    public function invalidFilterBindingsIdentifyTheColumn(): void
     {
         app()->bind(Where::class, fn () => new Request);
 
@@ -61,7 +66,8 @@ class HttpFilterTest extends TestCase
         FilteredPost::filter();
     }
 
-    public function testFailedFiltersRestoreTheirOriginalRequest(): void
+    #[Test]
+    public function failedFiltersRestoreTheirOriginalRequest(): void
     {
         $filter = new class('title') extends Where
         {
@@ -82,7 +88,8 @@ class HttpFilterTest extends TestCase
         }
     }
 
-    public function testEmptyListsDisablePreconfiguredOptionsForOneQuery(): void
+    #[Test]
+    public function emptyListsDisablePreconfiguredOptionsForOneQuery(): void
     {
         $request = Request::create('/users?filter[name]=Amy&sort=-name&include=posts');
         $filter = (new HttpFilter($request))->withOptions(
@@ -101,14 +108,16 @@ class HttpFilterTest extends TestCase
         $this->assertArrayHasKey('posts', $ordinary->getEagerLoads());
     }
 
-    public function testSortingAloneDoesNotRequireTheFilterableTrait(): void
+    #[Test]
+    public function sortingAloneDoesNotRequireTheFilterableTrait(): void
     {
         $filter = (new HttpFilter(new Request(['sort' => '-name'])))->withOptions(sortableBy: ['name']);
 
         $this->assertSame('select * from "roles" order by "name" desc', $filter->build(Role::query())->toSql());
     }
 
-    public function testInjectedRequestSuppliesBothFiltersAndSorts(): void
+    #[Test]
+    public function injectedRequestSuppliesBothFiltersAndSorts(): void
     {
         request()->replace(['filter' => ['author_id' => 1]]);
 
@@ -127,7 +136,8 @@ class HttpFilterTest extends TestCase
         $this->assertSame([2], $query->getBindings());
     }
 
-    public function testFiltersAndSortsUseTheCurrentJsonInput(): void
+    #[Test]
+    public function filtersAndSortsUseTheCurrentJsonInput(): void
     {
         $request = Request::create(
             '/',
@@ -158,7 +168,8 @@ class HttpFilterTest extends TestCase
         $this->assertSame('asc', $filter->sortDirection('title'));
     }
 
-    public function testReusingTheFilterAfterRemovingTheSortRestoresTheDefaultOrder(): void
+    #[Test]
+    public function reusingTheFilterAfterRemovingTheSortRestoresTheDefaultOrder(): void
     {
         request()->replace(['sort' => '-title']);
         $filter = new HttpFilter;
@@ -174,7 +185,8 @@ class HttpFilterTest extends TestCase
         $this->assertSame('select * from "posts" order by "id" asc', $second->toSql());
     }
 
-    public function testColumnAndCustomFiltersReadTheSameRequest(): void
+    #[Test]
+    public function columnAndCustomFiltersReadTheSameRequest(): void
     {
         $request = new Request(['filter' => ['author_id' => 42]]);
         $filter = new HttpFilter($request);
@@ -186,7 +198,8 @@ class HttpFilterTest extends TestCase
         $this->assertSame([42, 'fr'], $query->getBindings());
     }
 
-    public function testFilterUsesTheCurrentRequestWithoutOverwritingTheOriginal(): void
+    #[Test]
+    public function filterUsesTheCurrentRequestWithoutOverwritingTheOriginal(): void
     {
         $locale = new PostLocaleFilter;
         $locale->request = Request::create('/', server: ['HTTP_X_LOCALE' => 'de']);
@@ -198,7 +211,8 @@ class HttpFilterTest extends TestCase
         $this->assertSame(['de'], FilteredPost::filterOnly([$locale])->getBindings());
     }
 
-    public function testAnInjectedRequestDoesNotLeakIntoTheNextUseOfAFilter(): void
+    #[Test]
+    public function anInjectedRequestDoesNotLeakIntoTheNextUseOfAFilter(): void
     {
         $locale = new PostLocaleFilter;
         $locale->request = Request::create('/', server: ['HTTP_X_LOCALE' => 'de']);
@@ -212,7 +226,8 @@ class HttpFilterTest extends TestCase
         $this->assertSame(['de'], $second->getBindings());
     }
 
-    public function testFiltersInACollectionReadTheInjectedRequest(): void
+    #[Test]
+    public function filtersInACollectionReadTheInjectedRequest(): void
     {
         $request = new Request;
         $request->headers->set('X-Locale', 'fr');
@@ -224,7 +239,8 @@ class HttpFilterTest extends TestCase
         $this->assertSame(['fr'], $query->getBindings());
     }
 
-    public function testNullFiltersAreIgnored(): void
+    #[Test]
+    public function nullFiltersAreIgnored(): void
     {
         request()->replace(['filter' => ['author_id' => null]]);
 
@@ -233,7 +249,8 @@ class HttpFilterTest extends TestCase
         $this->assertSame('select * from "posts"', $query->toSql());
     }
 
-    public function testAnExactNullKeyTakesPrecedenceOverTheNestedValue(): void
+    #[Test]
+    public function anExactNullKeyTakesPrecedenceOverTheNestedValue(): void
     {
         request()->replace(['filter' => [
             'profile.city' => null,
@@ -247,7 +264,8 @@ class HttpFilterTest extends TestCase
         $this->assertNull($city->value());
     }
 
-    public function testFilterReadsTheUpdatedDottedKey(): void
+    #[Test]
+    public function filterReadsTheUpdatedDottedKey(): void
     {
         $request = new Request(['filter' => ['profile' => ['city' => 'Paris']]]);
         $filter = new HttpFilter($request);
