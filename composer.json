@@ -1,7 +1,40 @@
 {
     "name": "orchid/filters",
-    "description": "Filter, sort and eager load Eloquent models using URL parameters.",
+    "description": "Filter and sort Laravel Eloquent models and include related records using URL query parameters and PHP attributes.",
+    "keywords": [
+        "laravel",
+        "eloquent",
+        "filters",
+        "filtering",
+        "sorting",
+        "query-builder",
+        "query-string",
+        "relationships",
+        "eager-loading",
+        "rest-api",
+        "php-attributes",
+        "orchid"
+    ],
+    "type": "library",
     "license": "MIT",
+    "homepage": "https://github.com/orchidsoftware/filters",
+    "support": {
+        "issues": "https://github.com/orchidsoftware/filters/issues",
+        "source": "https://github.com/orchidsoftware/filters",
+        "docs": "https://github.com/orchidsoftware/filters/blob/main/README.md"
+    },
+    "authors": [
+        {
+            "name": "Alexandr Chernyaev",
+            "homepage": "https://github.com/tabuna"
+        }
+    ],
+    "funding": [
+        {
+            "type": "opencollective",
+            "url": "https://opencollective.com/orchid"
+        }
+    ],
     "require": {
         "php": "^8.2",
         "laravel/framework": "^12.77 || ^13.47"

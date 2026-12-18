@@ -1,11 +1,13 @@
-# Orchid Filters
+# Orchid Filters for Laravel
 
 [![Tests](https://github.com/orchidsoftware/filters/actions/workflows/tests.yml/badge.svg)](https://github.com/orchidsoftware/filters/actions/workflows/tests.yml)
 [![Quality](https://github.com/orchidsoftware/filters/actions/workflows/quality.yml/badge.svg)](https://github.com/orchidsoftware/filters/actions/workflows/quality.yml)
 [![Coverage](https://raw.githubusercontent.com/orchidsoftware/filters/main/.github/badges/coverage.svg)](https://github.com/orchidsoftware/filters/actions/workflows/coverage.yml)
 
-Let clients filter, sort and include relationships in Eloquent queries. You decide which fields and relationships are
-available.
+Use PHP attributes on your Eloquent models to declare which fields clients can filter and sort by, and which
+relationships they can include. Orchid Filters works in Laravel apps without Orchid Platform.
+
+For example, a storefront can request active products with their categories, most expensive first.
 
 ```http
 GET /products?filter[status]=active&sort=-price&include=category
@@ -15,15 +17,21 @@ GET /products?filter[status]=active&sort=-price&include=category
 return Product::filter()->paginate()->withQueryString();
 ```
 
-This returns active products with their categories, most expensive first. Orchid Filters works in Laravel applications
-without the Orchid admin panel.
+[Installation](#installation) · [Getting started](#getting-started) · [Column filters](#column-filters) ·
+[Relationships and JSON](#related-columns-and-json) · [Custom filters](#custom-filters)
 
 ## Installation
 
-Laravel 12.77+ supports PHP 8.2 and later. Laravel 13.47+ requires PHP 8.3 or later.
+| Laravel | Minimum PHP |
+| --- | --- |
+| `^12.77` | 8.2 |
+| `^13.47` | 8.3 |
+
+Until the first stable release, install the development branch from GitHub in your Laravel project.
 
 ```sh
-composer require orchid/filters
+composer config repositories.orchid-filters vcs https://github.com/orchidsoftware/filters
+composer require orchid/filters:dev-main
 ```
 
 ## Getting started
@@ -87,7 +95,17 @@ public function index()
 Undeclared paths are ignored. Each list is inherited independently from the nearest parent that declares it. An empty
 attribute such as `#[Includable([])]` disables the inherited list.
 
-Keep authorization constraints on the query itself. Request filters are optional.
+You can also call `filter()` on an existing query. For example, restrict products to the current tenant
+before applying optional filters. The tenant restriction still applies when the client sends no filters.
+
+```php
+return Product::query()
+    ->where('tenant_id', $tenant->id)
+    ->filter()
+    ->defaultSort('created_at', 'desc')
+    ->paginate()
+    ->withQueryString();
+```
 
 ## Column filters
 
