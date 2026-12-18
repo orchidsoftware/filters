@@ -35,11 +35,8 @@ Works with your existing Eloquent queries. No Orchid Platform required.
 
 ## Installation
 
-Until the first stable release, install the development branch from GitHub in your Laravel project.
-
 ```sh
-composer config repositories.orchid-filters vcs https://github.com/orchidsoftware/filters
-composer require orchid/filters:dev-main
+composer require orchid/filters
 ```
 
 ### Laravel Boost
