@@ -42,6 +42,15 @@ composer config repositories.orchid-filters vcs https://github.com/orchidsoftwar
 composer require orchid/filters:dev-main
 ```
 
+### Laravel Boost
+
+If your app uses [Laravel Boost](https://laravel.com/docs/boost), run `php artisan boost:update` interactively
+and select `orchid/filters`. For a new Boost setup, select **AI Guidelines**, **Agent Skills**, and
+`orchid/filters` during `php artisan boost:install`.
+
+Boost discovers direct dependencies only. If another package installed Orchid Filters, add it to your
+application's `composer.json` directly to enable discovery.
+
 ## Getting started
 
 Add the `Filterable` trait to your model. Each attribute defines a separate list of allowed request parameters.
