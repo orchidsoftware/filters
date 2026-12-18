@@ -14,18 +14,13 @@ GET /products?filter[status]=active&sort=-price&include=category
 ```
 
 ```php
-return Product::filter()->paginate()->withQueryString();
+return Product::filter()->paginate();
 ```
 
 [Installation](#installation) · [Getting started](#getting-started) · [Column filters](#column-filters) ·
 [Relationships and JSON](#related-columns-and-json) · [Custom filters](#custom-filters)
 
 ## Installation
-
-| Laravel | Minimum PHP |
-| --- | --- |
-| `^12.77` | 8.2 |
-| `^13.47` | 8.3 |
 
 Until the first stable release, install the development branch from GitHub in your Laravel project.
 
@@ -71,18 +66,18 @@ class Product extends Model
 }
 ```
 
-Call `filter()` before you fetch the results. Use `defaultSort()` to set the order when the query has none. Laravel's
-`withQueryString()` keeps the current parameters in pagination links.
+Call `filter()` before you fetch the results. Use `defaultSort()` to set the order when the query has none.
 
 ```php
 public function index()
 {
     return Product::filter()
         ->defaultSort('name')
-        ->paginate()
-        ->withQueryString();
+        ->paginate();
 }
 ```
+
+To keep filters, sorting and includes in pagination links, append `->withQueryString()` after `paginate()`.
 
 | Request | Result |
 | --- | --- |
@@ -103,8 +98,7 @@ return Product::query()
     ->where('tenant_id', $tenant->id)
     ->filter()
     ->defaultSort('created_at', 'desc')
-    ->paginate()
-    ->withQueryString();
+    ->paginate();
 ```
 
 ## Column filters
