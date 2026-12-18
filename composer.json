@@ -3,12 +3,12 @@
     "description": "Filter, sort and eager load Eloquent models using URL parameters.",
     "license": "MIT",
     "require": {
-        "php": "^8.3",
+        "php": "^8.2",
         "laravel/framework": "^12.77 || ^13.47"
     },
     "require-dev": {
         "cosmira/soda": "^3.0",
-        "infection/infection": "^0.35.16",
+        "infection/infection": "^0.32.6 || ^0.35.16",
         "larastan/larastan": "^3.14",
         "laravel/pint": "^1.14",
         "nikic/php-fuzzer": "^0.0.11",

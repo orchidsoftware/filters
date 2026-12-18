@@ -12,6 +12,9 @@ jobs:
       matrix:
         php: ['8.3', '8.4', '8.5']
         laravel: ['12.*', '13.*']
+        include:
+          - php: '8.2'
+            laravel: '12.*'
 
     uses: orchidsoftware/.github/.github/workflows/phpunit.yml@f3f586c769dc81c51e18f29f51684af6d7a6aad2 # v1
     with:

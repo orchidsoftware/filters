@@ -22,7 +22,7 @@ class HttpFilter
     /**
      * A column followed by optional JSON keys and numeric indexes, e.g. metadata->scores[0].
      */
-    private const string COLUMN_REGEX = '/\A[a-z_][\w-]*(?:->(?:[\w-]+|\[\d+\])(?:\[\d+\])*)*\z/i';
+    private const COLUMN_REGEX = '/\A[a-z_][\w-]*(?:->(?:[\w-]+|\[\d+\])(?:\[\d+\])*)*\z/i';
 
     /** @var array<string, class-string<QueryFilter>>|null */
     private ?array $filterableBy = null;

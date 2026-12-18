@@ -20,6 +20,8 @@ without the Orchid admin panel.
 
 ## Installation
 
+Laravel 12.77+ supports PHP 8.2 and later. Laravel 13.47+ requires PHP 8.3 or later.
+
 ```sh
 composer require orchid/filters
 ```
