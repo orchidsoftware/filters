@@ -4,18 +4,31 @@
 [![Quality](https://github.com/orchidsoftware/filters/actions/workflows/quality.yml/badge.svg)](https://github.com/orchidsoftware/filters/actions/workflows/quality.yml)
 [![Coverage](https://raw.githubusercontent.com/orchidsoftware/filters/main/.github/badges/coverage.svg)](https://github.com/orchidsoftware/filters/actions/workflows/coverage.yml)
 
-Use PHP attributes on your Eloquent models to declare which fields clients can filter and sort by, and which
-relationships they can include. Orchid Filters works in Laravel apps without Orchid Platform.
+Use PHP attributes on your Eloquent models to define which fields clients can filter and sort by
+and which relationships they can include.
 
-For example, a storefront can request active products with their categories, most expensive first.
-
-```http
-GET /products?filter[status]=active&sort=-price&include=category
+```php
+#[FilterableBy([
+    'name' => Like::class,
+    'price' => Range::class,
+])]
+#[SortableBy(['name', 'price'])]
+#[Includable(['category'])]
+class Product extends Model
+{
+    use Filterable;
+}
 ```
 
 ```php
 return Product::filter()->paginate();
 ```
+
+```http
+GET /products?filter[name]=desk&sort=-price&include=category
+```
+
+Works with your existing Eloquent queries. No Orchid Platform required.
 
 [Installation](#installation) · [Getting started](#getting-started) · [Column filters](#column-filters) ·
 [Relationships and JSON](#related-columns-and-json) · [Custom filters](#custom-filters)
