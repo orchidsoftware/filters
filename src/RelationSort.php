@@ -52,7 +52,7 @@ final class RelationSort
             $related = $relation->getRelationExistenceQuery(clone $constraints, $query);
         }
 
-        $column = $related->qualifyColumn($path->column);
+        $column = ColumnPath::qualify($related->getModel(), $path->column);
 
         $query->orderBy($related->select($column)->limit(1), $direction);
     }
