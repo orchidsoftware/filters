@@ -268,6 +268,24 @@ class ColumnPathTest extends TestCase
     }
 
     #[Test]
+    public function sortingQualifiesRelatedJsonColumnsWithDottedKeys(): void
+    {
+        Schema::table('selector_test_profiles', function (Blueprint $table): void {
+            $table->json('metadata')->nullable();
+        });
+        DB::table('selector_test_profiles')->where('city', 'Paris')->update(['metadata' => '{"section.name":"Alpha"}']);
+        DB::table('selector_test_profiles')->where('city', 'Lyon')->update(['metadata' => '{"section.name":"Zulu"}']);
+        $column = 'joinedProfile.metadata->section.name';
+        request()->replace(['sort' => $column]);
+
+        $names = SelectorTestUser::filterOnly(sortableBy: [$column])
+            ->whereIn('name', ['Amy', 'Zoe'])
+            ->pluck('name');
+
+        $this->assertSame(['Zoe', 'Amy'], $names->all());
+    }
+
+    #[Test]
     public function sortingKeepsTheJoinAndBindingsOfTheRelationship(): void
     {
         request()->replace(['sort' => 'joinedProfile.city']);

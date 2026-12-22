@@ -52,7 +52,7 @@ abstract class ColumnFilter extends QueryFilter
      */
     public function applyRelated(Builder $query, string $column): void
     {
-        $this->apply($query, $query->qualifyColumn($column));
+        $this->apply($query, ColumnPath::qualify($query->getModel(), $column));
     }
 
     /**
