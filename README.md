@@ -128,7 +128,6 @@ Import the following classes from `Orchid\Filters\Types`. Map each column to a f
 | --- | --- | --- |
 | `Where` | `filter[status]=active` | Exact value |
 | `Like` | `filter[name]=desk` | Substring using Laravel's `whereLike` |
-| `Search` | `filter[query]=desk` | Substring in any configured column |
 | `WhereIn` | `filter[id]=2,5` | Any listed value, also accepts `filter[id][]=2&filter[id][]=5` |
 | `Range` | `filter[price][from]=10&filter[price][to]=50` | Values from 10 through 50 |
 | `WhereDate` | `filter[created_at]=2026-01-15` | Calendar date |
@@ -140,44 +139,19 @@ because it expects a single value. Other filters still apply.
 `Like` wraps the search term in `%`. SQL wildcards still apply. For example, `filter[name]=A_y` matches both Amy and Aly.
 `WhereIn` trims spaces around comma-separated values. Pass an array to preserve spaces.
 
-### Searching across columns
+### Configured filters
 
-Pass a filter instance when it needs configuration. For example, let customers search products by name,
-code or note and narrow the results by status.
+You can pass a filter instance alongside class names in `#[FilterableBy]` or `filterableBy:`.
 
 ```php
-use Illuminate\Database\Eloquent\Model;
-use Orchid\Filters\Attributes\FilterableBy;
-use Orchid\Filters\Filterable;
-use Orchid\Filters\Types\Search;
-use Orchid\Filters\Types\Where;
-
 #[FilterableBy([
-    'query' => new Search(['name', 'code', 'note']),
     'status' => Where::class,
+    new Like('name'),
 ])]
-class Product extends Model
-{
-    use Filterable;
-}
 ```
 
-```http
-GET /products?filter[query]=desk&filter[status]=active
-```
-
-`Product::filter()->get()` returns active products with “desk” in at least one of the three columns.
-`Search` groups the `OR` conditions and uses the same SQL wildcards as `Like`.
-
-The map key sets the request field for `Search` and column filters, both in `#[FilterableBy]` and in
-the `filterableBy:` option. For example, `'term' => new Search(['name', 'code'])` reads `filter[term]`.
-To search only the name and code for one query, use `Product::filterOnly([new Search(['name', 'code'])])`.
-This reads `filter[query]` and skips the model's default filters, sorts and includes.
-Custom `QueryFilter` instances keep their own request parameters.
-
-To search a relationship, put the relationship path in the key and list columns on the related model.
-For example, `'roles.term' => new Search(['name', 'metadata->labels->0'])` matches `filter[roles.term]`
-against the role name or its first label. Other filters on `roles` must match that same role.
+Orchid passes the array key to the constructor of a filter class. An instance keeps its own configuration,
+so you can omit the key.
 
 ### Filtering by a range
 

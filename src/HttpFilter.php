@@ -24,7 +24,7 @@ class HttpFilter
      */
     private const COLUMN_REGEX = '/\A[a-z_][\w-]*(?:->(?:[\w-]+|\[\d+\])(?:\[\d+\])*)*\z/i';
 
-    /** @var array<string, FilterItem>|null */
+    /** @var array<array-key, FilterItem>|null */
     private ?array $filterableBy = null;
 
     /** @var array<array-key, string>|null */
@@ -69,9 +69,9 @@ class HttpFilter
     /**
      * Override only the lists supplied for this query, including empty lists.
      *
-     * @param array<string, FilterItem>|null $filterableBy
-     * @param array<int|string, string>|null $sortableBy
-     * @param list<string>|null              $includable
+     * @param array<array-key, FilterItem>|null $filterableBy
+     * @param array<int|string, string>|null    $sortableBy
+     * @param list<string>|null                 $includable
      */
     public function withOptions(
         ?array $filterableBy = null,
@@ -173,8 +173,6 @@ class HttpFilter
         foreach ($allowed as $column => $filter) {
             if (is_string($filter)) {
                 $filter = resolve($filter, ['column' => $column]);
-            } elseif ($filter instanceof InputFilter) {
-                $filter = $filter->forKey($column);
             }
 
             if (! $filter instanceof QueryFilter) {
@@ -204,7 +202,7 @@ class HttpFilter
 
         foreach ($this->filters($builder->getModel(), $filters) as $filter) {
             $filter = $filter->forRequest($request);
-            $path = $filter instanceof InputFilter ? $filter->relationPath($query->getModel()) : null;
+            $path = $filter instanceof ColumnFilter ? $filter->relationPath($query->getModel()) : null;
 
             if ($path === null) {
                 $query = $filter->filter($query);
@@ -213,14 +211,14 @@ class HttpFilter
             }
 
             if ($filter->shouldApply()) {
-                $relations[$path->relation][] = [$filter, $path];
+                $relations[$path->relation][] = [$filter, $path->column];
             }
         }
 
         foreach ($relations as $relation => $conditions) {
             $query->whereHas($relation, function (Builder $related) use ($conditions): void {
-                foreach ($conditions as [$filter, $path]) {
-                    $filter->applyTo($related, $path);
+                foreach ($conditions as [$filter, $column]) {
+                    $filter->applyRelated($related, $column);
                 }
             });
         }

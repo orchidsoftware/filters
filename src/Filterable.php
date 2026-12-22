@@ -17,11 +17,11 @@ use Traversable;
 trait Filterable
 {
     /**
-     * @param Builder<static>                $builder
-     * @param FilterSet|null                 $filters
-     * @param array<string, FilterItem>|null $filterableBy
-     * @param array<int|string, string>|null $sortableBy
-     * @param list<string>|null              $includable
+     * @param Builder<static>                   $builder
+     * @param FilterSet|null                    $filters
+     * @param array<array-key, FilterItem>|null $filterableBy
+     * @param array<int|string, string>|null    $sortableBy
+     * @param list<string>|null                 $includable
      *
      * @return Builder<static>
      */
@@ -43,11 +43,11 @@ trait Filterable
     /**
      * Apply only the supplied filters, sorts and includes.
      *
-     * @param Builder<static>           $query
-     * @param FilterSet                 $filters
-     * @param array<string, FilterItem> $filterableBy
-     * @param array<int|string, string> $sortableBy
-     * @param list<string>              $includable
+     * @param Builder<static>              $query
+     * @param FilterSet                    $filters
+     * @param array<array-key, FilterItem> $filterableBy
+     * @param array<int|string, string>    $sortableBy
+     * @param list<string>                 $includable
      *
      * @return Builder<static>
      */

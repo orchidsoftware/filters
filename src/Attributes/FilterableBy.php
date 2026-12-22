@@ -16,7 +16,7 @@ use Orchid\Filters\HttpFilter;
 final readonly class FilterableBy
 {
     /**
-     * @param array<string, FilterItem> $columns
+     * @param array<array-key, FilterItem> $columns
      */
     public function __construct(public array $columns) {}
 }

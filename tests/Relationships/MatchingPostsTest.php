@@ -14,7 +14,6 @@ use Orchestra\Testbench\TestCase;
 use Orchid\Filters\Tests\Fixtures\FilteredPost;
 use Orchid\Filters\Tests\Fixtures\FilteredUser;
 use Orchid\Filters\Types\Range;
-use Orchid\Filters\Types\Search;
 use Orchid\Filters\Types\Where;
 use Orchid\Filters\Types\WhereIn;
 use PHPUnit\Framework\Attributes\Test;
@@ -47,19 +46,6 @@ class MatchingPostsTest extends TestCase
             ['author_id' => $this->matchingUser, 'status' => 'published', 'score' => 1],
             ['author_id' => $this->matchingUser, 'status' => 'draft', 'score' => 10],
         ]);
-    }
-
-    #[Test]
-    public function searchAndOtherFiltersMustMatchTheSamePost(): void
-    {
-        request()->replace(['filter' => ['posts.term' => 'publish', 'posts.score' => 1]]);
-
-        $query = FilteredUser::filterOnly(filterableBy: [
-            'posts.term'  => new Search(['status']),
-            'posts.score' => Where::class,
-        ]);
-
-        $this->assertSame([$this->matchingUser], $query->pluck('id')->all());
     }
 
     /** @param list<int> $expected */

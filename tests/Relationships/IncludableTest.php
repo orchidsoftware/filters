@@ -15,7 +15,6 @@ use Orchid\Filters\Attributes\Includable;
 use Orchid\Filters\HttpFilter;
 use Orchid\Filters\Tests\Fixtures\Role;
 use Orchid\Filters\Tests\Fixtures\User;
-use Orchid\Filters\Types\Search;
 use Orchid\Filters\Types\Where;
 use Orchid\Filters\Types\WhereIn;
 use PHPUnit\Framework\Attributes\Test;
@@ -40,40 +39,6 @@ class IncludableTest extends TestCase
             $table->foreignId('role_id');
             $table->string('location')->nullable();
         });
-    }
-
-    #[Test]
-    public function searchUsesTheRelatedColumnWhenThePivotHasTheSameName(): void
-    {
-        Schema::table('role_user', function (Blueprint $table): void {
-            $table->string('name');
-        });
-        $user = User::create();
-        $user->roles()->attach(Role::create(['name' => 'Editor']), ['name' => 'reader']);
-        request()->replace(['filter' => ['roles.term' => 'edit']]);
-
-        $query = User::filterOnly(filterableBy: ['roles.term' => new Search(['name'])]);
-
-        $this->assertSame([$user->getKey()], $query->pluck('id')->all());
-    }
-
-    #[Test]
-    public function aDotInAJsonKeyDoesNotHideTheRelatedTable(): void
-    {
-        foreach (['roles', 'role_user'] as $table) {
-            Schema::table($table, function (Blueprint $table): void {
-                $table->json('metadata')->nullable();
-            });
-        }
-        $user = User::create();
-        $role = Role::create();
-        $role->forceFill(['metadata' => '{"section.name":"Editor"}'])->save();
-        $user->roles()->attach($role, ['metadata' => '{"section.name":"Reader"}']);
-        request()->replace(['filter' => ['roles.term' => 'edit']]);
-
-        $query = User::filterOnly(filterableBy: ['roles.term' => new Search(['metadata->section.name'])]);
-
-        $this->assertSame([$user->getKey()], $query->pluck('id')->all());
     }
 
     #[Test]

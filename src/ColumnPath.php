@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Orchid\Filters;
 
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Str;
 
 /**
@@ -31,16 +30,6 @@ final readonly class ColumnPath
         }
 
         return new self($relation, self::normalizeJsonPath(Str::after($selector, $relation.'.')));
-    }
-
-    /**
-     * Qualify the database column without treating dots in JSON keys as table prefixes.
-     */
-    public static function qualify(Model $model, string $selector): string
-    {
-        $column = Str::before($selector, '->');
-
-        return $model->qualifyColumn($column).substr($selector, strlen($column));
     }
 
     /**

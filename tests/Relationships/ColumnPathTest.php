@@ -23,7 +23,6 @@ use Orchid\Filters\Filterable;
 use Orchid\Filters\Types\DateRange;
 use Orchid\Filters\Types\Like;
 use Orchid\Filters\Types\Range;
-use Orchid\Filters\Types\Search;
 use Orchid\Filters\Types\Where;
 use Orchid\Filters\Types\WhereIn;
 use PHPUnit\Framework\Attributes\Test;
@@ -71,18 +70,6 @@ class ColumnPathTest extends TestCase
             ['id' => 2, 'user_id' => 1, 'city' => 'Paris', 'published' => true, 'score' => 1],
             ['id' => 3, 'user_id' => 2, 'city' => 'Lyon', 'published' => true, 'score' => 5],
         ]);
-    }
-
-    #[Test]
-    public function searchUsesJsonArrayIndexesInEachColumn(): void
-    {
-        request()->replace(['filter' => ['term' => 'fr']]);
-
-        $query = SelectorTestUser::filterOnly(filterableBy: [
-            'term' => new Search(['name', 'metadata->languages->0']),
-        ]);
-
-        $this->assertSame(['Zoe'], $query->pluck('name')->all());
     }
 
     #[Test]
