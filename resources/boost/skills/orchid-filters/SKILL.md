@@ -87,6 +87,10 @@ Map the exact key inside `filter[...]` to a filter class or instance in `#[Filte
 
 For either range, supply one or both bounds. A single scalar requests equality. Preserve zero.
 
+For `Search`, the map key selects the input. Use `'roles.term' => new Search(['name', 'code'])`
+to search columns on the same related role with `filter[roles.term]`. Without a map key, `Search`
+reads `filter[query]`.
+
 ## Sort results
 
 - For descending order in a URL, use `?sort=-price`.

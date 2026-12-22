@@ -5,23 +5,41 @@ declare(strict_types=1);
 namespace Orchid\Filters\Types;
 
 use Illuminate\Database\Eloquent\Builder;
-use Orchid\Filters\ColumnFilter;
+use Orchid\Filters\ColumnPath;
+use Orchid\Filters\InputFilter;
 
-class Search extends ColumnFilter
+class Search extends InputFilter
 {
+    private string $key;
+
     /** @param non-empty-list<string> $columns */
     public function __construct(private readonly array $columns)
     {
-        parent::__construct('query');
+        parent::__construct();
     }
 
-    protected function apply(Builder $query, string $column): void
+    /** @internal */
+    public function forKey(string $key): static
+    {
+        $filter = clone $this;
+        $filter->key = $key;
+
+        return $filter;
+    }
+
+    protected function key(): string
+    {
+        return $this->key ?? 'query';
+    }
+
+    protected function applyTo(Builder $query): void
     {
         $pattern = "%{$this->value()}%";
 
         $query->where(function (Builder $query) use ($pattern): void {
             foreach ($this->columns as $field) {
-                $query->orWhereLike($field, $pattern);
+                $column = ColumnPath::normalizeJsonPath($field);
+                $query->orWhereLike($query->qualifyColumn($column), $pattern);
             }
         });
     }

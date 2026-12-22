@@ -169,9 +169,14 @@ GET /products?filter[query]=desk&filter[status]=active
 `Product::filter()->get()` returns active products with “desk” in at least one of the three columns.
 `Search` groups the `OR` conditions and uses the same SQL wildcards as `Like`.
 
-For a `ColumnFilter` instance, the map key determines the request field. Changing `query` to `term`
-accepts `filter[term]`. The same rule applies to the `filterableBy:` argument of `filter()` and
-`filterOnly()`. Custom `QueryFilter` instances keep their own request parameters.
+The map key sets the request field for `Search` and column filters, both in `#[FilterableBy]` and in
+the `filterableBy:` option. For example, `'term' => new Search(['name', 'code'])` reads `filter[term]`.
+Outside a map, `Product::filter([new Search(['name', 'code'])])` reads `filter[query]` by default.
+Custom `QueryFilter` instances keep their own request parameters.
+
+To search a relationship, put the relationship path in the key and list columns on the related model.
+For example, `'roles.term' => new Search(['name', 'metadata->labels->0'])` matches `filter[roles.term]`
+against the role name or its first label. Other filters on `roles` must match that same role.
 
 ### Filtering by a range
 

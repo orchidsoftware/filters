@@ -173,8 +173,8 @@ class HttpFilter
         foreach ($allowed as $column => $filter) {
             if (is_string($filter)) {
                 $filter = resolve($filter, ['column' => $column]);
-            } elseif ($filter instanceof ColumnFilter) {
-                $filter = $filter->forColumn($column);
+            } elseif ($filter instanceof InputFilter) {
+                $filter = $filter->forKey($column);
             }
 
             if (! $filter instanceof QueryFilter) {
@@ -204,7 +204,7 @@ class HttpFilter
 
         foreach ($this->filters($builder->getModel(), $filters) as $filter) {
             $filter = $filter->forRequest($request);
-            $path = $filter instanceof ColumnFilter ? $filter->relationPath($query->getModel()) : null;
+            $path = $filter instanceof InputFilter ? $filter->relationPath($query->getModel()) : null;
 
             if ($path === null) {
                 $query = $filter->filter($query);

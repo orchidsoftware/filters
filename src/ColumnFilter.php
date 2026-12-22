@@ -7,12 +7,8 @@ namespace Orchid\Filters;
 use DateTimeInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Arr;
-use Illuminate\Support\Collection;
-use Illuminate\Support\Str;
-use Stringable;
 
-abstract class ColumnFilter extends QueryFilter
+abstract class ColumnFilter extends InputFilter
 {
     public function __construct(protected string $column)
     {
@@ -20,38 +16,22 @@ abstract class ColumnFilter extends QueryFilter
     }
 
     /** @internal */
-    public function forColumn(string $column): static
+    public function forKey(string $key): static
     {
         $filter = clone $this;
-        $filter->column = $column;
+        $filter->column = $key;
 
         return $filter;
     }
 
-    protected function input(): mixed
+    protected function key(): string
     {
-        return Arr::get($this->request->array('filter'), $this->column);
+        return $this->column;
     }
 
-    /** @return scalar|Stringable|Collection<array-key, mixed>|null */
-    public function value(): mixed
+    protected function applyTo(Builder $query): void
     {
-        $value = $this->input();
-
-        return is_scalar($value) || ($value instanceof Stringable && ! is_iterable($value)) ? $value : null;
-    }
-
-    public function shouldApply(): bool
-    {
-        return parent::shouldApply() && $this->value() !== null;
-    }
-
-    /** @internal */
-    public function relationPath(Model $model): ?ColumnPath
-    {
-        $path = ColumnPath::parseRelation($this->column, $model->getTable());
-
-        return $path && $model->isRelation(Str::before($path->relation, '.')) ? $path : null;
+        $this->apply($query, ColumnPath::normalizeJsonPath($this->column));
     }
 
     /**
@@ -62,29 +42,6 @@ abstract class ColumnFilter extends QueryFilter
     public function applyRelated(Builder $query, string $column): void
     {
         $this->apply($query, $query->qualifyColumn($column));
-    }
-
-    /**
-     * @template TModel of Model
-     *
-     * @param Builder<TModel> $builder
-     *
-     * @return Builder<TModel>
-     */
-    final public function run(Builder $builder): Builder
-    {
-        $path = $this->relationPath($builder->getModel());
-
-        if ($path === null) {
-            $this->apply($builder, ColumnPath::normalizeJsonPath($this->column));
-
-            return $builder;
-        }
-
-        return $builder->whereHas(
-            $path->relation,
-            fn (Builder $related) => $this->applyRelated($related, $path->column),
-        );
     }
 
     /** @param Builder<covariant Model> $query */

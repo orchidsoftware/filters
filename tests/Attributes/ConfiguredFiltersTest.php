@@ -18,15 +18,28 @@ class ConfiguredFiltersTest extends TestCase
     #[Test]
     public function searchGroupsItsColumnsAlongsideOtherFilters(): void
     {
-        request()->replace(['filter' => ['active' => 1, 'query' => 'desk']]);
+        request()->replace(['filter' => ['active' => 1, 'term' => 'desk', 'query' => 'ignored']]);
 
         $query = SearchableUser::filter();
 
         $this->assertSame(
-            'select * from "users" where "active" = ? and ("name" like ? or "code" like ? or "note" like ?)',
+            'select * from "users" where "active" = ? and '
+            .'("users"."name" like ? or "users"."code" like ? or "users"."note" like ?)',
             $query->toSql(),
         );
         $this->assertSame([1, '%desk%', '%desk%', '%desk%'], $query->getBindings());
+    }
+
+    #[Test]
+    public function searchUsesCaseInsensitiveMatchingForEveryPostgresColumn(): void
+    {
+        config(['database.default' => 'pgsql']);
+        request()->replace(['filter' => ['term' => 'Desk']]);
+
+        $query = SearchableUser::filter();
+
+        $this->assertSame(3, substr_count($query->toSql(), ' ilike ?'));
+        $this->assertSame(['%Desk%', '%Desk%', '%Desk%'], $query->getBindings());
     }
 
     #[Test]
@@ -57,7 +70,7 @@ class ConfiguredFiltersTest extends TestCase
     #[Test]
     public function aLocalAllowlistCanReplaceConfiguredFilters(): void
     {
-        request()->replace(['filter' => ['query' => 'desk', 'id' => 7]]);
+        request()->replace(['filter' => ['term' => 'desk', 'id' => 7]]);
 
         $query = SearchableUser::filter(filterableBy: ['id' => new Where('other')]);
 
@@ -68,6 +81,6 @@ class ConfiguredFiltersTest extends TestCase
 
 #[FilterableBy([
     'active' => Where::class,
-    'query'  => new Search(['name', 'code', 'note']),
+    'term'   => new Search(['name', 'code', 'note']),
 ])]
 class SearchableUser extends FilteredUser {}
