@@ -58,6 +58,25 @@ class IncludableTest extends TestCase
     }
 
     #[Test]
+    public function aDotInAJsonKeyDoesNotHideTheRelatedTable(): void
+    {
+        foreach (['roles', 'role_user'] as $table) {
+            Schema::table($table, function (Blueprint $table): void {
+                $table->json('metadata')->nullable();
+            });
+        }
+        $user = User::create();
+        $role = Role::create();
+        $role->forceFill(['metadata' => '{"section.name":"Editor"}'])->save();
+        $user->roles()->attach($role, ['metadata' => '{"section.name":"Reader"}']);
+        request()->replace(['filter' => ['roles.term' => 'edit']]);
+
+        $query = User::filterOnly(filterableBy: ['roles.term' => new Search(['metadata->section.name'])]);
+
+        $this->assertSame([$user->getKey()], $query->pluck('id')->all());
+    }
+
+    #[Test]
     public function deepUnlistedPathsDoNotExpandIntoQueriesOrHideAllowedSiblings(): void
     {
         $path = str_repeat('roles.users.', 256).'roles';

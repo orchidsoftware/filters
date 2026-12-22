@@ -32,14 +32,20 @@ class Search extends InputFilter
         return $this->key ?? 'query';
     }
 
-    protected function applyTo(Builder $query): void
+    /** @internal */
+    public function applyTo(Builder $query, ?ColumnPath $path = null): void
     {
         $pattern = "%{$this->value()}%";
 
-        $query->where(function (Builder $query) use ($pattern): void {
+        $query->where(function (Builder $query) use ($pattern, $path): void {
             foreach ($this->columns as $field) {
                 $column = ColumnPath::normalizeJsonPath($field);
-                $query->orWhereLike($query->qualifyColumn($column), $pattern);
+
+                if ($path !== null) {
+                    $column = ColumnPath::qualify($query->getModel(), $column);
+                }
+
+                $query->orWhereLike($column, $pattern);
             }
         });
     }

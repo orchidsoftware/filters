@@ -213,14 +213,14 @@ class HttpFilter
             }
 
             if ($filter->shouldApply()) {
-                $relations[$path->relation][] = [$filter, $path->column];
+                $relations[$path->relation][] = [$filter, $path];
             }
         }
 
         foreach ($relations as $relation => $conditions) {
             $query->whereHas($relation, function (Builder $related) use ($conditions): void {
-                foreach ($conditions as [$filter, $column]) {
-                    $filter->applyRelated($related, $column);
+                foreach ($conditions as [$filter, $path]) {
+                    $filter->applyTo($related, $path);
                 }
             });
         }

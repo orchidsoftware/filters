@@ -49,10 +49,7 @@ abstract class InputFilter extends QueryFilter
      *
      * @param Builder<covariant Model> $query
      */
-    public function applyRelated(Builder $query, string $column): void
-    {
-        $this->applyTo($query);
-    }
+    abstract public function applyTo(Builder $query, ?ColumnPath $path = null): void;
 
     /**
      * @template TModel of Model
@@ -73,10 +70,7 @@ abstract class InputFilter extends QueryFilter
 
         return $builder->whereHas(
             $path->relation,
-            fn (Builder $related) => $this->applyRelated($related, $path->column),
+            fn (Builder $related) => $this->applyTo($related, $path),
         );
     }
-
-    /** @param Builder<covariant Model> $query */
-    abstract protected function applyTo(Builder $query): void;
 }

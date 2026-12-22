@@ -29,8 +29,15 @@ abstract class ColumnFilter extends InputFilter
         return $this->column;
     }
 
-    protected function applyTo(Builder $query): void
+    /** @internal */
+    public function applyTo(Builder $query, ?ColumnPath $path = null): void
     {
+        if ($path !== null) {
+            $this->applyRelated($query, $path->column);
+
+            return;
+        }
+
         $this->apply($query, ColumnPath::normalizeJsonPath($this->column));
     }
 
@@ -41,7 +48,7 @@ abstract class ColumnFilter extends InputFilter
      */
     public function applyRelated(Builder $query, string $column): void
     {
-        $this->apply($query, $query->qualifyColumn($column));
+        $this->apply($query, ColumnPath::qualify($query->getModel(), $column));
     }
 
     /** @param Builder<covariant Model> $query */

@@ -12,9 +12,31 @@ use Orchid\Filters\Tests\Fixtures\NameFilter;
 use Orchid\Filters\Types\Search;
 use Orchid\Filters\Types\Where;
 use PHPUnit\Framework\Attributes\Test;
+use ReflectionClass;
 
 class ConfiguredFiltersTest extends TestCase
 {
+    #[Test]
+    public function filterAttributesCanBeReadBeforeARequestIsBound(): void
+    {
+        $request = request();
+        app()->forgetInstance('request');
+
+        try {
+            $attribute = (new ReflectionClass(SearchableUser::class))->getAttributes(FilterableBy::class)[0];
+            $filters = $attribute->newInstance()->columns;
+        } finally {
+            app()->instance('request', $request);
+        }
+
+        $query = FilteredUser::filterOnly(
+            request: new Request(['filter' => ['term' => 'desk']]),
+            filterableBy: $filters,
+        );
+
+        $this->assertSame(['%desk%', '%desk%', '%desk%'], $query->getBindings());
+    }
+
     #[Test]
     public function searchGroupsItsColumnsAlongsideOtherFilters(): void
     {
@@ -23,11 +45,22 @@ class ConfiguredFiltersTest extends TestCase
         $query = SearchableUser::filter();
 
         $this->assertSame(
-            'select * from "users" where "active" = ? and '
-            .'("users"."name" like ? or "users"."code" like ? or "users"."note" like ?)',
+            'select * from "users" where "active" = ? and ("name" like ? or "code" like ? or "note" like ?)',
             $query->toSql(),
         );
         $this->assertSame([1, '%desk%', '%desk%', '%desk%'], $query->getBindings());
+    }
+
+    #[Test]
+    public function searchRespectsTheBaseQueryTableAlias(): void
+    {
+        request()->replace(['filter' => ['term' => 'desk']]);
+
+        $query = FilteredUser::from('users as u')->filterOnly(filterableBy: [
+            'term' => new Search(['name', 'u.code']),
+        ]);
+
+        $this->assertSame('select * from "users" as "u" where ("name" like ? or "u"."code" like ?)', $query->toSql());
     }
 
     #[Test]

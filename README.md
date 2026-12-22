@@ -171,7 +171,8 @@ GET /products?filter[query]=desk&filter[status]=active
 
 The map key sets the request field for `Search` and column filters, both in `#[FilterableBy]` and in
 the `filterableBy:` option. For example, `'term' => new Search(['name', 'code'])` reads `filter[term]`.
-Outside a map, `Product::filter([new Search(['name', 'code'])])` reads `filter[query]` by default.
+To search only the name and code for one query, use `Product::filterOnly([new Search(['name', 'code'])])`.
+This reads `filter[query]` and skips the model's default filters, sorts and includes.
 Custom `QueryFilter` instances keep their own request parameters.
 
 To search a relationship, put the relationship path in the key and list columns on the related model.
