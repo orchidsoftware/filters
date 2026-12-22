@@ -24,7 +24,7 @@ class HttpFilter
      */
     private const COLUMN_REGEX = '/\A[a-z_][\w-]*(?:->(?:[\w-]+|\[\d+\])(?:\[\d+\])*)*\z/i';
 
-    /** @var array<string, class-string<QueryFilter>>|null */
+    /** @var array<string, FilterItem>|null */
     private ?array $filterableBy = null;
 
     /** @var array<array-key, string>|null */
@@ -69,9 +69,9 @@ class HttpFilter
     /**
      * Override only the lists supplied for this query, including empty lists.
      *
-     * @param array<string, class-string<QueryFilter>>|null $filterableBy
-     * @param array<int|string, string>|null                $sortableBy
-     * @param list<string>|null                             $includable
+     * @param array<string, FilterItem>|null $filterableBy
+     * @param array<int|string, string>|null $sortableBy
+     * @param list<string>|null              $includable
      */
     public function withOptions(
         ?array $filterableBy = null,
@@ -170,8 +170,12 @@ class HttpFilter
             ?? Reflector::getClassAttribute($model, FilterableBy::class, ascend: true)->columns
             ?? [];
 
-        foreach ($allowed as $column => $class) {
-            $filter = resolve($class, ['column' => $column]);
+        foreach ($allowed as $column => $filter) {
+            if (is_string($filter)) {
+                $filter = resolve($filter, ['column' => $column]);
+            } elseif ($filter instanceof ColumnFilter) {
+                $filter = $filter->forColumn($column);
+            }
 
             if (! $filter instanceof QueryFilter) {
                 throw new LogicException("Filter [$column] must resolve to a QueryFilter.");

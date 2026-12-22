@@ -128,6 +128,7 @@ Import the following classes from `Orchid\Filters\Types`. Map each column to a f
 | --- | --- | --- |
 | `Where` | `filter[status]=active` | Exact value |
 | `Like` | `filter[name]=desk` | Substring using Laravel's `whereLike` |
+| `Search` | `filter[query]=desk` | Substring in any configured column |
 | `WhereIn` | `filter[id]=2,5` | Any listed value, also accepts `filter[id][]=2&filter[id][]=5` |
 | `Range` | `filter[price][from]=10&filter[price][to]=50` | Values from 10 through 50 |
 | `WhereDate` | `filter[created_at]=2026-01-15` | Calendar date |
@@ -138,6 +139,39 @@ because it expects a single value. Other filters still apply.
 
 `Like` wraps the search term in `%`. SQL wildcards still apply. For example, `filter[name]=A_y` matches both Amy and Aly.
 `WhereIn` trims spaces around comma-separated values. Pass an array to preserve spaces.
+
+### Searching across columns
+
+Pass a filter instance when it needs configuration. For example, let customers search products by name,
+code or note and narrow the results by status.
+
+```php
+use Illuminate\Database\Eloquent\Model;
+use Orchid\Filters\Attributes\FilterableBy;
+use Orchid\Filters\Filterable;
+use Orchid\Filters\Types\Search;
+use Orchid\Filters\Types\Where;
+
+#[FilterableBy([
+    'query' => new Search(['name', 'code', 'note']),
+    'status' => Where::class,
+])]
+class Product extends Model
+{
+    use Filterable;
+}
+```
+
+```http
+GET /products?filter[query]=desk&filter[status]=active
+```
+
+`Product::filter()->get()` returns active products with “desk” in at least one of the three columns.
+`Search` groups the `OR` conditions and uses the same SQL wildcards as `Like`.
+
+For a `ColumnFilter` instance, the map key determines the request field. Changing `query` to `term`
+accepts `filter[term]`. The same rule applies to the `filterableBy:` argument of `filter()` and
+`filterOnly()`. Custom `QueryFilter` instances keep their own request parameters.
 
 ### Filtering by a range
 

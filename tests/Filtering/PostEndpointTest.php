@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Schema;
 use Orchestra\Testbench\TestCase;
 use Orchid\Filters\Tests\Fixtures\FilteredPost;
 use Orchid\Filters\Types\DateRange;
+use Orchid\Filters\Types\Search;
 use Orchid\Filters\Types\Where;
 use Orchid\Filters\Types\WhereIn;
 use PHPUnit\Framework\Attributes\Test;
@@ -42,6 +43,22 @@ class PostEndpointTest extends TestCase
         ]);
 
         Route::get('/posts', fn () => ArchivedPost::filter()->defaultSort('id')->paginate(2)->withQueryString());
+    }
+
+    /** @param list<string> $expected */
+    #[Test]
+    #[TestWith(['filter[term]=PUBLIC', ['Beta', 'Delta']])]
+    #[TestWith(['filter[term]=elt', ['Delta']])]
+    #[TestWith(['filter[term][]=draft', ['Beta', 'Delta']])]
+    #[TestWith(['filter[query]=draft', ['Beta', 'Delta']])]
+    public function searchKeepsTheBaseConstraint(string $query, array $expected): void
+    {
+        Route::get('/featured', fn () => ArchivedPost::where('featured', true)
+            ->filterOnly(filterableBy: ['term' => new Search(['title', 'status'])])
+            ->orderBy('title')
+            ->pluck('title'));
+
+        $this->getJson('/featured?'.$query)->assertOk()->assertExactJson($expected);
     }
 
     #[Test]

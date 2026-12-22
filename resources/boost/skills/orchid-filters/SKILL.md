@@ -73,12 +73,13 @@ Unknown keys are ignored. If the endpoint must reject invalid input, validate it
 ## Select a filter
 
 Import the filter from `Orchid\Filters\Types`.
-Map the exact key inside `filter[...]` to the class in `#[FilterableBy]` or the `filterableBy:` argument.
+Map the exact key inside `filter[...]` to a filter class or instance in `#[FilterableBy]` or the `filterableBy:` argument.
 
 | Need | Class | Example |
 | --- | --- | --- |
 | Exact match | `Where` | `filter[status]=active` |
 | Substring, with SQL wildcards | `Like` | `filter[name]=desk` |
+| Substring in any of several columns | `'query' => new Search(['name', 'code', 'note'])` | `filter[query]=desk` |
 | Any listed value | `WhereIn` | `filter[id]=2,5` or `filter[id][]=2&filter[id][]=5` |
 | Inclusive numeric bounds | `Range` | `filter[price][from]=0&filter[price][to]=50` |
 | Calendar day | `WhereDate` | `filter[created_at]=2026-01-15` |
@@ -112,7 +113,7 @@ Keep child visibility constraints on the relationship or its query.
 
 ## Add a custom query filter
 
-For a top-level key or a condition across columns, extend `Orchid\Filters\QueryFilter`.
+For a top-level key or a custom condition across columns, extend `Orchid\Filters\QueryFilter`.
 For `?in_stock=1`, import `App\Filters\InStock` and call `->filter([InStock::class])`.
 
 ```php

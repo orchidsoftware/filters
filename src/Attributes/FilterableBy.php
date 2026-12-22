@@ -5,16 +5,18 @@ declare(strict_types=1);
 namespace Orchid\Filters\Attributes;
 
 use Attribute;
-use Orchid\Filters\QueryFilter;
+use Orchid\Filters\HttpFilter;
 
 /**
  * Declare the columns and filter types accepted from the URL.
+ *
+ * @phpstan-import-type FilterItem from HttpFilter
  */
 #[Attribute(Attribute::TARGET_CLASS)]
 final readonly class FilterableBy
 {
     /**
-     * @param array<string, class-string<QueryFilter>> $columns
+     * @param array<string, FilterItem> $columns
      */
     public function __construct(public array $columns) {}
 }

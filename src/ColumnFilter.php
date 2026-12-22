@@ -19,6 +19,15 @@ abstract class ColumnFilter extends QueryFilter
         parent::__construct();
     }
 
+    /** @internal */
+    public function forColumn(string $column): static
+    {
+        $filter = clone $this;
+        $filter->column = $column;
+
+        return $filter;
+    }
+
     protected function input(): mixed
     {
         return Arr::get($this->request->array('filter'), $this->column);
