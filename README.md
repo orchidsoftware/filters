@@ -310,6 +310,50 @@ filter. Use `*` to match nested input, such as `addresses.*.city`.
 To check a value instead of its presence, override `shouldApply()`. For example, return
 `$this->request->boolean('in_stock')` to skip `?in_stock=0`.
 
+### Configuring a column filter
+
+Pass an instance of a custom `ColumnFilter` when different models need different options.
+For example, an application can search several fields with a single input.
+
+```php
+#[FilterableBy([
+    'query' => new Search(['name', 'code']),
+    'status' => Where::class,
+])]
+```
+
+```php
+namespace App\Filters;
+
+use Illuminate\Database\Eloquent\Builder;
+use Orchid\Filters\ColumnFilter;
+
+final class Search extends ColumnFilter
+{
+    public function __construct(private readonly array $columns) {}
+
+    protected function apply(Builder $query, string $column): void
+    {
+        $query->whereAny($this->columns, 'like', "%{$this->value()}%");
+    }
+}
+```
+
+The constructor stores only the search columns. The original instance has no request or input key.
+Pass it under a named key in `#[FilterableBy]` or `filterableBy:`. Orchid binds the key and request to a
+copy for each use. Read `$this->value()` inside `apply()`. Calling `value()` or `run()` directly on the
+original instance will fail because the request and column are uninitialized.
+
+For `?filter[query]=desk`, the example searches both fields for `desk`. To read `filter[term]` instead,
+change the key for that query.
+
+```php
+Product::filterOnly(filterableBy: ['term' => new Search(['name', 'code'])])->get();
+```
+
+Standalone filters such as `new Where('status')` keep their column. Mapping one to a different key
+throws a `LogicException`.
+
 ### Custom column filters
 
 To reuse a condition across columns, extend `ColumnFilter` and implement `apply()`. Orchid resolves relationships and

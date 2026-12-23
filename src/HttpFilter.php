@@ -24,7 +24,7 @@ class HttpFilter
      */
     private const COLUMN_REGEX = '/\A[a-z_][\w-]*(?:->(?:[\w-]+|\[\d+\])(?:\[\d+\])*)*\z/i';
 
-    /** @var array<string, class-string<QueryFilter>>|null */
+    /** @var array<string, class-string<QueryFilter>|ColumnFilter>|null */
     private ?array $filterableBy = null;
 
     /** @var array<array-key, string>|null */
@@ -69,9 +69,9 @@ class HttpFilter
     /**
      * Override only the lists supplied for this query, including empty lists.
      *
-     * @param array<string, class-string<QueryFilter>>|null $filterableBy
-     * @param array<int|string, string>|null                $sortableBy
-     * @param list<string>|null                             $includable
+     * @param array<string, class-string<QueryFilter>|ColumnFilter>|null $filterableBy
+     * @param array<int|string, string>|null                             $sortableBy
+     * @param list<string>|null                                          $includable
      */
     public function withOptions(
         ?array $filterableBy = null,
@@ -164,24 +164,34 @@ class HttpFilter
      *
      * @return iterable<QueryFilter>
      */
-    private function filters(Model $model, iterable $filters): iterable
+    private function filters(Model $model, iterable $filters, ?Request $request): iterable
     {
         $allowed = $this->filterableBy
             ?? Reflector::getClassAttribute($model, FilterableBy::class, ascend: true)->columns
             ?? [];
 
-        foreach ($allowed as $column => $class) {
-            $filter = resolve($class, ['column' => $column]);
+        foreach ($allowed as $column => $definition) {
+            if ($definition instanceof ColumnFilter) {
+                yield ColumnFilter::bind($definition, $request, $column);
+
+                continue;
+            }
+
+            $filter = resolve($definition, ['column' => $column]);
 
             if (! $filter instanceof QueryFilter) {
                 throw new LogicException("Filter [$column] must resolve to a QueryFilter.");
             }
 
-            yield $filter;
+            yield $filter->forRequest($request);
         }
 
         foreach ($filters as $filter) {
-            yield is_string($filter) ? app()->get($filter) : $filter;
+            $instance = is_string($filter) ? app()->get($filter) : $filter;
+
+            yield $instance instanceof ColumnFilter
+                ? ColumnFilter::bind($instance, $request)
+                : $instance->forRequest($request);
         }
     }
 
@@ -198,8 +208,7 @@ class HttpFilter
         $query = $builder;
         $relations = [];
 
-        foreach ($this->filters($builder->getModel(), $filters) as $filter) {
-            $filter = $filter->forRequest($request);
+        foreach ($this->filters($builder->getModel(), $filters, $request) as $filter) {
             $path = $filter instanceof ColumnFilter ? $filter->relationPath($query->getModel()) : null;
 
             if ($path === null) {

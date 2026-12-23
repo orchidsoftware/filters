@@ -141,6 +141,14 @@ class InStock extends QueryFilter
 - To check a value, override `shouldApply()`.
 - To check key presence, override `parameters(): array` instead. Any listed key activates the filter, even with value `0`. An empty list always activates it.
 
+## Configure a column filter
+
+For a custom `ColumnFilter` with constructor options, use a named entry such as
+`'query' => new Search(['name', 'code'])` in `#[FilterableBy]` or `filterableBy:`.
+In this example, the application defines `Search`. Its constructor stores only the columns.
+Read `$this->value()` inside `apply()` after Orchid binds the key and request to a copy.
+Do not pass an instance without a column to the positional `filter([...])` list.
+
 ## Add a reusable column operator
 
 For a condition on one column, extend `Orchid\Filters\ColumnFilter`.
