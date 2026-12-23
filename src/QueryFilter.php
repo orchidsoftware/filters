@@ -15,8 +15,7 @@ abstract class QueryFilter
 
     public function __construct()
     {
-        // Model attributes may be inspected before Laravel binds a request.
-        $this->request = app()->bound('request') ? request() : new Request;
+        $this->request = request();
     }
 
     /** @internal */

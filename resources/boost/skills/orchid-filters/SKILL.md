@@ -74,7 +74,9 @@ Unknown keys are ignored. If the endpoint must reject invalid input, validate it
 
 Import the filter from `Orchid\Filters\Types`.
 Map the exact key inside `filter[...]` to the class in `#[FilterableBy]` or the `filterableBy:` argument.
-Pass configured instances directly, e.g. `new Like('name')`. An array key does not override their configuration.
+For a custom single-value condition, implement `Orchid\Filters\Filter::apply(Builder $query, string $column, mixed $value): void`.
+Map the input key to the class or a configured instance, e.g. `'term' => new Search(['name', 'code'])` for an application-defined search.
+Use `'name' => Like::class` for built-in filters.
 
 | Need | Class | Example |
 | --- | --- | --- |
@@ -113,7 +115,7 @@ Keep child visibility constraints on the relationship or its query.
 
 ## Add a custom query filter
 
-For a top-level key or a condition across columns, extend `Orchid\Filters\QueryFilter`.
+For top-level keys or filters that read multiple inputs, extend `Orchid\Filters\QueryFilter`.
 For `?in_stock=1`, import `App\Filters\InStock` and call `->filter([InStock::class])`.
 
 ```php

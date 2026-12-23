@@ -11,17 +11,18 @@ use Traversable;
 
 /**
  * @phpstan-import-type FilterItem from HttpFilter
+ * @phpstan-import-type FilterMap from HttpFilter
  *
  * @phpstan-type FilterSet iterable<array-key, FilterItem>|class-string<Traversable<array-key, FilterItem>>
  */
 trait Filterable
 {
     /**
-     * @param Builder<static>                   $builder
-     * @param FilterSet|null                    $filters
-     * @param array<array-key, FilterItem>|null $filterableBy
-     * @param array<int|string, string>|null    $sortableBy
-     * @param list<string>|null                 $includable
+     * @param Builder<static>                $builder
+     * @param FilterSet|null                 $filters
+     * @param FilterMap|null                 $filterableBy
+     * @param array<int|string, string>|null $sortableBy
+     * @param list<string>|null              $includable
      *
      * @return Builder<static>
      */
@@ -43,11 +44,11 @@ trait Filterable
     /**
      * Apply only the supplied filters, sorts and includes.
      *
-     * @param Builder<static>              $query
-     * @param FilterSet                    $filters
-     * @param array<array-key, FilterItem> $filterableBy
-     * @param array<int|string, string>    $sortableBy
-     * @param list<string>                 $includable
+     * @param Builder<static>           $query
+     * @param FilterSet                 $filters
+     * @param FilterMap                 $filterableBy
+     * @param array<int|string, string> $sortableBy
+     * @param list<string>              $includable
      *
      * @return Builder<static>
      */

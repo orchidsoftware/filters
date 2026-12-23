@@ -16,7 +16,10 @@ use Orchid\Filters\Attributes\Includable;
 use Orchid\Filters\Attributes\SortableBy;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
-/** @phpstan-type FilterItem QueryFilter|class-string<QueryFilter> */
+/**
+ * @phpstan-type FilterItem QueryFilter|class-string<QueryFilter>
+ * @phpstan-type FilterMap array<string, Filter|class-string<Filter|QueryFilter>>
+ */
 class HttpFilter
 {
     /**
@@ -24,7 +27,7 @@ class HttpFilter
      */
     private const COLUMN_REGEX = '/\A[a-z_][\w-]*(?:->(?:[\w-]+|\[\d+\])(?:\[\d+\])*)*\z/i';
 
-    /** @var array<array-key, FilterItem>|null */
+    /** @var FilterMap|null */
     private ?array $filterableBy = null;
 
     /** @var array<array-key, string>|null */
@@ -69,9 +72,9 @@ class HttpFilter
     /**
      * Override only the lists supplied for this query, including empty lists.
      *
-     * @param array<array-key, FilterItem>|null $filterableBy
-     * @param array<int|string, string>|null    $sortableBy
-     * @param list<string>|null                 $includable
+     * @param FilterMap|null                 $filterableBy
+     * @param array<int|string, string>|null $sortableBy
+     * @param list<string>|null              $includable
      */
     public function withOptions(
         ?array $filterableBy = null,
@@ -170,16 +173,8 @@ class HttpFilter
             ?? Reflector::getClassAttribute($model, FilterableBy::class, ascend: true)->columns
             ?? [];
 
-        foreach ($allowed as $column => $filter) {
-            if (is_string($filter)) {
-                $filter = resolve($filter, ['column' => $column]);
-            }
-
-            if (! $filter instanceof QueryFilter) {
-                throw new LogicException("Filter [$column] must resolve to a QueryFilter.");
-            }
-
-            yield $filter;
+        foreach ($allowed as $column => $definition) {
+            yield ConfiguredFilter::resolve($column, $definition);
         }
 
         foreach ($filters as $filter) {

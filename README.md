@@ -139,20 +139,6 @@ because it expects a single value. Other filters still apply.
 `Like` wraps the search term in `%`. SQL wildcards still apply. For example, `filter[name]=A_y` matches both Amy and Aly.
 `WhereIn` trims spaces around comma-separated values. Pass an array to preserve spaces.
 
-### Configured filters
-
-You can pass a filter instance alongside class names in `#[FilterableBy]` or `filterableBy:`.
-
-```php
-#[FilterableBy([
-    'status' => Where::class,
-    new Like('name'),
-])]
-```
-
-Orchid passes the array key to the constructor of a filter class. An instance keeps its own configuration,
-so you can omit the key.
-
 ### Filtering by a range
 
 Pass a single value to `Range` to match an exact price. With `DateRange`, a single date matches the entire
@@ -323,6 +309,42 @@ filter. Use `*` to match nested input, such as `addresses.*.city`.
 
 To check a value instead of its presence, override `shouldApply()`. For example, return
 `$this->request->boolean('in_stock')` to skip `?in_stock=0`.
+
+### Configured filters
+
+To search several columns with one input, implement `Orchid\Filters\Filter` in your application.
+The key in `#[FilterableBy]` or `filterableBy:` selects the request value.
+
+```php
+#[FilterableBy([
+    'status' => Where::class,
+    'term' => new Search(['name', 'code']),
+])]
+```
+
+For `?filter[term]=desk`, Orchid calls `apply()` with the query, `term` and `desk`.
+Changing the key to `query` makes the same filter read `filter[query]`.
+
+```php
+namespace App\Filters;
+
+use Illuminate\Database\Eloquent\Builder;
+use Orchid\Filters\Filter;
+
+final readonly class Search implements Filter
+{
+    public function __construct(private array $columns) {}
+
+    public function apply(Builder $query, string $column, mixed $value): void
+    {
+        $query->whereAny($this->columns, 'like', "%{$value}%");
+    }
+}
+```
+
+You can also use a class name when Laravel can resolve the constructor arguments.
+Like other single-value column filters, these filters skip missing, null and array inputs.
+For a relationship key such as `variants.price`, `apply()` receives the related query and qualified column.
 
 ### Custom column filters
 
