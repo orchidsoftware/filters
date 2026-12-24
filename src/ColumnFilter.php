@@ -7,9 +7,11 @@ namespace Orchid\Filters;
 use DateTimeInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
+use LogicException;
 use Stringable;
 
 abstract class ColumnFilter extends QueryFilter
@@ -17,6 +19,28 @@ abstract class ColumnFilter extends QueryFilter
     public function __construct(protected string $column)
     {
         parent::__construct();
+    }
+
+    /** @internal */
+    public static function bind(self $filter, ?Request $request, ?string $column = null): self
+    {
+        if (isset($filter->column)) {
+            if ($column !== null && $column !== $filter->column) {
+                throw new LogicException("Cannot bind column [$filter->column] to [$column].");
+            }
+
+            return $filter->forRequest($request);
+        }
+
+        if ($column === null) {
+            throw new LogicException('Give this filter a key in #[FilterableBy] or filterableBy.');
+        }
+
+        $bound = clone $filter;
+        $bound->column = $column;
+        $bound->request = $request ?? request();
+
+        return $bound;
     }
 
     protected function input(): mixed

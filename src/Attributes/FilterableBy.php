@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Orchid\Filters\Attributes;
 
 use Attribute;
+use Orchid\Filters\ColumnFilter;
 use Orchid\Filters\QueryFilter;
 
 /**
@@ -14,7 +15,7 @@ use Orchid\Filters\QueryFilter;
 final readonly class FilterableBy
 {
     /**
-     * @param array<string, class-string<QueryFilter>> $columns
+     * @param array<string, class-string<QueryFilter>|ColumnFilter> $columns
      */
     public function __construct(public array $columns) {}
 }
